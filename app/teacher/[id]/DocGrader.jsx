@@ -286,7 +286,8 @@ export default function DocGrader({ submissionId, type, text, objectiveBand, ini
     const tag = TAG_BY_KEY[(isDraft ? draft.tag : a.tag)] || ANNOTATION_TAGS[0];
     const editing = draft && (isDraft ? draft.gi === undefined : draft.gi === a.gi);
     const quote = isDraft ? local.slice(draft.start, draft.end) : local.slice(a.start, a.end);
-    const style = narrow ? undefined : { top: tops[key] ?? 0 };
+    // Until the layout has measured it, a new card sits level with the selection.
+    const style = narrow ? undefined : { top: tops[key] ?? (isDraft && typeof draft?.top === "number" ? draft.top : 0) };
     return (
       <div
         key={key}
@@ -311,7 +312,16 @@ export default function DocGrader({ submissionId, type, text, objectiveBand, ini
               ))}
             </div>
             <textarea
-              autoFocus
+              key={`${draft.start}-${draft.end}-${draft.gi ?? "new"}`}
+              // Focus without letting the browser scroll: the card may not be
+              // in its place yet on the first frame (it would be drawn at the
+              // top of the margin), and autoFocus then jumped the page up to
+              // the top of the essay right after the teacher selected a word.
+              ref={(el) => {
+                if (!el || el.dataset.focused) return;
+                el.dataset.focused = "1";
+                requestAnimationFrame(() => { try { el.focus({ preventScroll: !narrow }); } catch { el.focus(); } });
+              }}
               value={draft.note}
               onChange={(e) => setDraft((d) => ({ ...d, note: e.target.value }))}
               onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) saveDraft(); if (e.key === "Escape") { setDraft(null); setActiveGi(null); } }}

@@ -59,10 +59,23 @@ const NAV_PATHS = [...NAV.admin, ...NAV.teacher].flatMap((g) => g.items.map((i) 
 const activeHref = (path) => NAV_PATHS.filter((h) => h !== "/teacher").sort((a, b) => b.length - a.length).find((h) => path.startsWith(h)) || "/teacher";
 
 const THEME_COOKIE = "astra_gv_theme";
+const NAV_COOKIE = "astra_gv_nav";
+// Grading a submission (/teacher/<id>): the menu starts folded to icons so the
+// essay and the comment margin get the room.
+const isGrading = (path) => /^\/teacher\/[^/]+$/.test(path) && !NAV_PATHS.includes(path);
 
-export default function StaffShell({ me, counts, theme: initialTheme = "light", children }) {
+export default function StaffShell({ me, counts, theme: initialTheme = "light", navPref = null, children }) {
   const path = usePathname() || "/teacher";
   const [open, setOpen] = useState(false);
+  // Desktop menu: full, or folded to a rail of icons. The teacher's choice is
+  // remembered (cookie); without one it folds only while grading.
+  const [pref, setPref] = useState(navPref);
+  const rail = pref ? pref === "rail" : isGrading(path);
+  const toggleRail = () => {
+    const next = rail ? "full" : "rail";
+    setPref(next);
+    try { document.cookie = `${NAV_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`; } catch {}
+  };
   const [copied, setCopied] = useState(false);
   const admin = me.role === "admin";
   const role = admin ? "admin" : "teacher";
@@ -97,13 +110,19 @@ export default function StaffShell({ me, counts, theme: initialTheme = "light", 
   const initials = (me.name || "?").trim().split(/\s+/).slice(-2).map((w) => w[0]).join("").toUpperCase();
 
   return (
-    <div className={`shell${open ? " nav-open" : ""}`} data-shell={scheme}>
+    <div className={`shell${open ? " nav-open" : ""}${rail ? " rail" : ""}`} data-shell={scheme}>
       <a className="sh-skip" href="#sh-main">Bỏ qua menu</a>
       <aside className="sh-side" aria-label="Menu">
-        <a className="sh-brand" href="/teacher">
-          <img src="/icons/astra-192.png" alt="" width="30" height="30" />
-          <span><b>Astra</b><small>{admin ? "Quản trị" : "Giáo viên"}</small></span>
-        </a>
+        <div className="sh-brand-row">
+          <a className="sh-brand" href="/teacher" title="Astra">
+            <img src="/icons/astra-192.png" alt="" width="30" height="30" />
+            <span><b>Astra</b><small>{admin ? "Quản trị" : "Giáo viên"}</small></span>
+          </a>
+          <button type="button" className="sh-fold" onClick={toggleRail} aria-pressed={rail}
+            title={rail ? "Mở rộng menu" : "Thu gọn menu (chỉ còn biểu tượng)"} aria-label={rail ? "Mở rộng menu" : "Thu gọn menu"}>
+            <Icon name="panel" size={17} />
+          </button>
+        </div>
         <nav className="sh-nav">
           {NAV[role].map((g) => (
             <div key={g.group} className="sh-group">
@@ -112,7 +131,7 @@ export default function StaffShell({ me, counts, theme: initialTheme = "light", 
                 const on = activeHref(path) === it.href;
                 const n = it.badge ? badge(it.badge) : 0;
                 return (
-                  <a key={it.href} href={it.href} className={`sh-item${on ? " on" : ""}`} aria-current={on ? "page" : undefined}>
+                  <a key={it.href} href={it.href} className={`sh-item${on ? " on" : ""}`} aria-current={on ? "page" : undefined} title={rail ? (n > 0 ? `${it.label} (${n})` : it.label) : undefined}>
                     <Icon name={it.icon} />
                     <span>{it.label}</span>
                     {n > 0 && <em className="sh-count" title={it.badge === "inbox" ? "Bài chưa có GV" : "Bài chưa chấm Writing"}>{n}</em>}
@@ -124,14 +143,14 @@ export default function StaffShell({ me, counts, theme: initialTheme = "light", 
         </nav>
         <div className="sh-foot">
           {!admin && me.room && (
-            <button type="button" className="sh-room" onClick={copyRoom} title="Copy link phòng thi">
+            <button type="button" className="sh-room" onClick={copyRoom} title={rail ? `Copy link phòng thi /p/${me.room}` : "Copy link phòng thi"}>
               <Icon name="door" size={16} />
               <span>/p/{me.room}</span>
               <span className="sh-room-act">{copied ? "Đã copy" : <Icon name="copy" size={14} />}</span>
             </button>
           )}
           <div className="sh-me">
-            <span className="sh-ava">{initials}</span>
+            <span className="sh-ava" title={rail ? me.name : undefined}>{initials}</span>
             <span className="sh-me-t"><b>{me.name}</b><small>{me.sub}</small></span>
             <button type="button" className="sh-out" title="Đăng xuất" aria-label="Đăng xuất" onClick={async () => { await fetch("/api/teacher/logout", { method: "POST" }); window.location.href = "/teacher/login"; }}>
               <Icon name="logout" size={17} />

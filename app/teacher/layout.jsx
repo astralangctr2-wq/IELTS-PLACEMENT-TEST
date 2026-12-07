@@ -4,6 +4,7 @@ import { classSummary, inboxCount } from "@/lib/classes";
 import StaffShell from "./StaffShell";
 
 const THEME_COOKIE = "astra_gv_theme";
+const NAV_COOKIE = "astra_gv_nav"; // "rail" (menu thu gọn) | "full"
 
 export const dynamic = "force-dynamic";
 
@@ -25,5 +26,6 @@ export default async function TeacherLayout({ children }) {
     ? { role: "admin", name: "Admin", sub: "Tài khoản mật khẩu" }
     : { role: "teacher", name: staff.name, sub: staff.email, room: staff.roomSlug || "" };
   const theme = !admin && cookies().get(THEME_COOKIE)?.value === "dark" ? "dark" : "light";
-  return <StaffShell me={me} counts={counts} theme={theme}>{children}</StaffShell>;
+  const navPref = cookies().get(NAV_COOKIE)?.value;
+  return <StaffShell me={me} counts={counts} theme={theme} navPref={navPref === "rail" || navPref === "full" ? navPref : null}>{children}</StaffShell>;
 }

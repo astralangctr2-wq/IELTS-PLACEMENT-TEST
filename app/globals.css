@@ -1591,7 +1591,31 @@ body:has([data-shell]) .top-controls { display: none; }
 .shell .bell-pop { border-radius: 12px; }
 .shell .bell-btn { padding: 6px 10px !important; }
 
+/* sidebar fold: full menu ⇄ rail of icons (desktop). The fold button sits
+   beside the logo; on phones the menu is the slide-in drawer as before. */
+.shell { transition: grid-template-columns .2s ease; }
+.sh-brand-row { display: flex; align-items: center; gap: 4px; padding-bottom: 14px; }
+.sh-brand-row .sh-brand { padding-bottom: 0; flex: 1 1 auto; min-width: 0; }
+.sh-fold { flex: 0 0 auto; width: 32px; height: 32px; border-radius: 8px; border: 0; background: transparent; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.sh-fold:hover { background: var(--surface-2); color: var(--ink); }
+.sh-fold:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (min-width: 961px) {
+  .shell.rail { grid-template-columns: 68px minmax(0, 1fr); }
+  .shell.rail .sh-side { padding: 14px 10px 12px; overflow-x: hidden; }
+  .shell.rail .sh-brand-row { flex-direction: column; gap: 8px; }
+  .shell.rail .sh-brand { padding: 4px 0 0; justify-content: center; }
+  .shell.rail .sh-brand span, .shell.rail .sh-group-h, .shell.rail .sh-item span, .shell.rail .sh-me-t, .shell.rail .sh-room span { display: none; }
+  .shell.rail .sh-group + .sh-group { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .shell.rail .sh-item { justify-content: center; padding: 8px 0; position: relative; }
+  .shell.rail .sh-count { position: absolute; top: 2px; right: 2px; margin: 0; min-width: 18px; padding: 0 4px; font-size: 10.5px; line-height: 16px; }
+  .shell.rail .sh-room { justify-content: center; padding: 8px 0; }
+  .shell.rail .sh-me { flex-direction: column; gap: 6px; padding: 6px 0 0; }
+  .shell.rail .sh-out { margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .shell { transition: none; } }
+
 @media (max-width: 960px) {
+  .sh-fold { display: none; }
   .shell { grid-template-columns: minmax(0, 1fr); }
   .sh-side { position: fixed; left: 0; top: 0; bottom: 0; width: 280px; height: 100dvh; transform: translateX(-100%); transition: transform .25s ease; box-shadow: var(--shadow-strong); }
   .shell.nav-open .sh-side { transform: none; }
@@ -1702,3 +1726,4 @@ body:has([data-shell]) .top-controls { display: none; }
 /* Submissions list: the test's bank was deleted */
 .deleted-pill { display: inline-block; margin-left: 8px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; vertical-align: middle;
   color: var(--gold); background: var(--subtle); border: 1px solid currentColor; }
+.shell.rail .grade-page { max-width: 1440px; }
