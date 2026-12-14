@@ -1,0 +1,28 @@
+CẬP NHẬT 14/12/2026 — Tạm dừng bài Aptis · Chấm Writing Aptis · Khung "Còn thiếu"
+
+CÁCH CÀI
+1. Giải nén, chép thư mục app và lib đè lên thư mục web (chọn "Replace").
+2. GitHub Desktop: Commit → Push. Vercel tự deploy.
+Không cần sửa database bằng tay: bảng test_pauses tự tạo ở lần dùng đầu.
+Dữ liệu cũ không đổi (bài làm, chú thích Writing, phiếu).
+
+FILE MỚI
+  lib/pauses.js
+  app/api/pause/route.js
+  app/api/teacher/pause/route.js
+  app/teacher/LiveTakers.jsx
+
+FILE SỬA
+  app/teacher/[id]/phieu/ResultSheet.jsx   khung "Còn thiếu" gọn 1 dòng
+  app/teacher/[id]/DocGrader.jsx           Writing Aptis: đề → bài HV, đếm số từ
+  app/teacher/[id]/IntegrityCard.jsx       hiện lịch sử tạm dừng
+  app/test/AptisRunner.jsx                 màn hình tạm dừng phía HV
+  app/test/ExamIntegrity.jsx               ghi sự kiện dừng / làm tiếp
+  app/teacher/links/LinkCards.jsx          nút ⏸ / ▶ + cảnh báo (GV)
+  app/teacher/sessions/SessionList.jsx     nút ⏸ / ▶ + sửa số phút cảnh báo (Admin)
+  app/teacher/sessions/SessionManager.jsx  ô "báo khi dừng quá … phút" lúc tạo link
+  app/api/teacher/drafts/route.js          danh sách Đang làm kèm trạng thái dừng
+  app/api/teacher/sessions/[id]/route.js   lưu số phút cảnh báo
+  app/api/submissions/route.js             lưu lịch sử dừng vào bài nộp
+  lib/drafts.js, lib/testSessions.js, lib/integrity.js
+  app/globals.css

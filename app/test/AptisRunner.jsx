@@ -457,6 +457,11 @@ export default function AptisRunner({ config }) {
   const [submitError, setSubmitError] = useState("");
   const [result, setResult] = useState(null);
   const submittedRef = useRef(false);
+  // Teacher pause (Reading / Writing, exam links): set on this computer when
+  // the pause reaches it; the countdown is frozen from then until the
+  // student presses "Làm tiếp" after the teacher allowed it.
+  const [pauseSince, setPauseSince] = useState(null);
+  const [serverPaused, setServerPaused] = useState(false);
   // Practice mode (set per session by the teacher): no timers (the session
   // config carries no time limits), listening with pause/seek and unlimited
   // replays, and an answer review after submitting. Exam mode is unchanged.
@@ -506,7 +511,7 @@ export default function AptisRunner({ config }) {
   }, [pageIdx, stage]);
   const skill = page?.skill;
   // Exam mode only: fullscreen + leave/paste log (see ExamIntegrity.jsx).
-  const integrity = useExamIntegrity({ enabled: !practice, active: stage === "test", section: skill });
+  const integrity = useExamIntegrity({ enabled: !practice, active: stage === "test" && pauseSince === null, section: skill });
   // Class: fixed by the link when the teacher set one, else typed.
   const [studentClass, setStudentClass] = useState(config.className || "");
   const classKey = normalizeClassName(config.className || studentClass);
@@ -525,8 +530,8 @@ export default function AptisRunner({ config }) {
     active: stage === "test" && !submittedRef.current,
     name: studentName,
     classKey,
-    getSnapshot: () => ({ v: 1, kind: "aptis", stage: "test", skill, pageIdx, studentName, targetBand, studentClass, answers, plays, deadlines, limits: config.timeLimits || {}, integrity: integrity.snapshot() }),
-    deps: [stage, pageIdx, answers, plays, deadlines],
+    getSnapshot: () => ({ v: 1, kind: "aptis", stage: "test", skill, pageIdx, studentName, targetBand, studentClass, answers, plays, deadlines, pauseSince, limits: config.timeLimits || {}, integrity: integrity.snapshot() }),
+    deps: [stage, pageIdx, answers, plays, deadlines, pauseSince],
   });
   const [pendingDraft, setPendingDraft] = useState(null);
   const dismissedDrafts = useRef(new Set());
@@ -557,7 +562,9 @@ export default function AptisRunner({ config }) {
     setDeadlines(rebaseDeadlines(d.deadlines, d.limits, config.timeLimits || {}));
     setPageIdx(Math.max(0, Math.min(Number(d.pageIdx) || 0, Math.max(0, pages.length - 1))));
     integrity.restore(d.integrity);
-    integrity.start();
+    const ps = Number(d.pauseSince) || null;
+    setPauseSince(ps);
+    if (!ps) integrity.start();
     setPendingDraft(null);
     setStage("test");
   };
@@ -598,9 +605,49 @@ export default function AptisRunner({ config }) {
     return () => clearInterval(t);
   }, [stage]);
 
+  // While paused the clock reads the moment the pause began (frozen).
+  const clockNow = pauseSince !== null ? Math.min(now, pauseSince) : now;
   const timeLeft = skill && deadlines[skill]
-    ? Math.min((Number(config.timeLimits?.[skill]) || 0) * 60, Math.max(0, Math.round((deadlines[skill] - now) / 1000)))
+    ? Math.min((Number(config.timeLimits?.[skill]) || 0) * 60, Math.max(0, Math.round((deadlines[skill] - clockNow) / 1000)))
     : null;
+
+  // ---- Teacher pause: ask the server every 5 s (Aptis exam links only).
+  const pausableSkill = skill === "reading" || skill === "writing";
+  const canPause = !practice && Boolean(config.sessionId);
+  useEffect(() => {
+    if (!canPause || stage !== "test" || !studentName.trim()) return;
+    let stop = false;
+    const check = async () => {
+      try {
+        const u = `/api/pause?key=${encodeURIComponent(draftKey)}&name=${encodeURIComponent(studentName)}&cls=${encodeURIComponent(classKey || "")}`;
+        const j = await (await fetch(u, { cache: "no-store" })).json();
+        if (stop) return;
+        setServerPaused(Boolean(j.paused));
+      } catch {}
+    };
+    check();
+    const t = setInterval(check, 5000);
+    return () => { stop = true; clearInterval(t); };
+  }, [canPause, stage, studentName, classKey, draftKey]);
+  // The pause takes effect on Reading / Writing only (a student still on
+  // Listening is stopped as soon as they reach Reading).
+  useEffect(() => {
+    if (stage === "test" && serverPaused && pausableSkill && pauseSince === null && !submittedRef.current) {
+      setConfirmBox(null);
+      integrity.note("pause");
+      setPauseSince(Date.now());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage, serverPaused, pausableSkill, pauseSince]);
+  const continueAfterPause = () => {
+    if (pauseSince === null || serverPaused) return;
+    const ms = Math.max(0, Date.now() - pauseSince);
+    setDeadlines((d) => (d[skill] ? { ...d, [skill]: d[skill] + ms } : d));
+    setNow(Date.now());
+    setPauseSince(null);
+    integrity.note("unpause", { ms });
+    integrity.start();
+  };
 
   const combinedWritingText = () =>
     (content?.writing?.tasks || [])
@@ -669,9 +716,9 @@ export default function AptisRunner({ config }) {
 
   // Time up for the current skill: move on (or submit if it was the last).
   useEffect(() => {
-    if (stage === "test" && timeLeft === 0) finishSkill(true);
+    if (stage === "test" && timeLeft === 0 && pauseSince === null) finishSkill(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeLeft, stage]);
+  }, [timeLeft, stage, pauseSince]);
 
   // ---------------- screens ----------------
   if (loadError) {
@@ -771,6 +818,32 @@ export default function AptisRunner({ config }) {
   const topic = rawTopic && !page.title.toUpperCase().includes(rawTopic.toUpperCase()) ? rawTopic : "";
   const twoCol = showPassagePanel && passage.length > 350;
   const isLastPage = pageIdx >= pages.length - 1;
+
+  if (pauseSince !== null) {
+    return (
+      <div className="aptis-shell" style={screenZoom.style}>
+        <div className="pause-screen" role="alertdialog" aria-modal="true" aria-live="polite">
+          <div className="pause-card">
+            {serverPaused ? (
+              <>
+                <div className="pause-icon" aria-hidden="true">⏸</div>
+                <h2>Bài thi đang tạm dừng</h2>
+                <p>Giáo viên gọi đi test Speaking.</p>
+                <p className="muted" style={{ fontSize: 14 }}>Bài làm đã được lưu. Đừng tắt máy — khi giáo viên cho phép, bạn quay lại đây để làm tiếp.</p>
+              </>
+            ) : (
+              <>
+                <div className="pause-icon" aria-hidden="true">▶</div>
+                <h2>Giáo viên đã cho làm tiếp</h2>
+                <p>Bấm nút dưới để quay lại bài {SKILL_LABEL[skill]} — đồng hồ chạy tiếp từ lúc bạn bấm.</p>
+                <button type="button" className="btn" onClick={continueAfterPause} autoFocus>Làm tiếp bài thi →</button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="aptis-shell" style={screenZoom.style} spellCheck={false}>

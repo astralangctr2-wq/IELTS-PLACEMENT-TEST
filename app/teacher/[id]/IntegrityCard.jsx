@@ -6,6 +6,8 @@ const TYPE = {
   tab_return: "Quay lại trang",
   paste_blocked: "Thử dán vào Writing (đã chặn)",
   resume: "Mở lại bài làm dở (tự lưu) — máy tắt / tải lại trang",
+  pause: "⏸ Giáo viên tạm dừng bài",
+  unpause: "▶ Làm tiếp sau tạm dừng",
 };
 const SKILL = { grammar: "Ngữ pháp", reading: "Reading", listening: "Listening", writing: "Writing" };
 
@@ -32,6 +34,13 @@ export default function IntegrityCard({ integrity }) {
         <p className="mono muted" style={{ fontSize: 12, margin: 0 }}>GIÁM SÁT LÀM BÀI</p>
         <span className={`integrity-pill ${s.level}`}>{INTEGRITY_LABEL[s.level]}</span>
       </div>
+      {integrity.pauses?.count > 0 && (
+        <p style={{ margin: "10px 0 0" }}>
+          ⏸ <b>Tạm dừng {integrity.pauses.count} lần · tổng {mmss(integrity.pauses.totalSec * 1000)}</b>
+          {(() => { const by = [...new Set((integrity.pauses.log || []).filter((e) => e.a === "pause" && e.by).map((e) => e.by))]; return by.length ? ` · bởi ${by.join(", ")}` : ""; })()}
+          <span className="muted" style={{ fontSize: 12.5 }}> — thời gian dừng không tính vào giờ làm bài, việc rời máy lúc dừng không bị ghi là vi phạm.</span>
+        </p>
+      )}
       <p style={{ margin: "10px 0 0" }}>{s.incidents === 0 && !s.pasteBlocked ? "Không ghi nhận lần nào rời bài hay thử dán." : integrityText(s) + "."}</p>
       {s.fullscreenSupported && <p className="muted" style={{ fontSize: 12, margin: "6px 0 0" }}>{s.keyboardLock ? "Trình duyệt có khoá phím (Esc, F11, Alt+Tab bị chặn khi toàn màn hình)." : "Trình duyệt không khoá được phím (không phải Chrome/Edge máy tính) — chỉ ghi nhận việc thoát."}{s.pasteInternal ? ` Dán nội dung tự chép trong bài: ${s.pasteInternal} lần (được phép).` : ""}</p>}
       {!s.fullscreenSupported && <p className="muted" style={{ fontSize: 12, margin: "6px 0 0" }}>Thiết bị không hỗ trợ toàn màn hình (thường là iPhone) — chỉ ghi được việc rời trang.</p>}
@@ -47,7 +56,7 @@ export default function IntegrityCard({ integrity }) {
                   <td>{SKILL[e.skill] || e.skill || "—"}</td>
                   <td>
                     {TYPE[e.type] || e.type}
-                    {e.ms ? ` — vắng ${mmss(e.ms)}` : ""}
+                    {e.ms ? ` — ${e.type === "unpause" ? "đã dừng" : "vắng"} ${mmss(e.ms)}` : ""}
                     {e.chars ? ` — ${e.chars} ký tự` : ""}
                   </td>
                 </tr>

@@ -9,6 +9,7 @@ import { buildReview } from "@/lib/review";
 import { normalizeClassName } from "@/lib/classNames";
 import { sanitizeIntegrity } from "@/lib/integrity";
 import { writingPromptsOf } from "@/lib/grading";
+import { takePauses } from "@/lib/pauses";
 
 
 const ALL_SKILLS = ["grammar", "reading", "listening", "writing"];
@@ -24,6 +25,11 @@ export async function POST(req) {
   // "fl-1" and "FL1" file together. Exam-mode integrity log, if any.
   const studentClass = normalizeClassName(body.studentClass) || null;
   const integrity = sanitizeIntegrity(body.integrity);
+  // Teacher pauses of this attempt (Aptis) go with the integrity log.
+  if (sessionId) {
+    const pauses = await takePauses({ key: `s:${sessionId}`, name: studentName, cls: studentClass || "" });
+    if (pauses && integrity) integrity.pauses = pauses;
+  }
   const skillsIncluded = ALL_SKILLS.filter((s) => Array.isArray(body.skills) ? body.skills.includes(s) : true);
 
   // Only keep an essay when Writing is part of this test (the runner may

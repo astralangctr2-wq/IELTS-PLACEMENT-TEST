@@ -37,9 +37,9 @@ export async function PATCH(req, { params }) {
     await setSessionSchedule(params.id, body.opensAt || null, body.closesAt || null);
     return NextResponse.json({ ok: true });
   }
-  if ("timeLimits" in body || "listeningPlays" in body) {
+  if ("timeLimits" in body || "listeningPlays" in body || "pauseWarnMin" in body) {
     try {
-      const timeLimits = await setSessionTimes(params.id, body.timeLimits, body.listeningPlays);
+      const timeLimits = await setSessionTimes(params.id, body.timeLimits, body.listeningPlays, "pauseWarnMin" in body ? body.pauseWarnMin : undefined);
       return NextResponse.json({ ok: true, timeLimits });
     } catch (e) {
       return NextResponse.json({ error: e.message }, { status: 400 });

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { formatVnShort, scheduleState } from "@/lib/vnTime";
+import LiveTakers, { PauseAlerts } from "../LiveTakers";
 
 const SK = { grammar: "Ngữ pháp", reading: "Reading", listening: "Listening", writing: "Writing" };
 const STATUS = { open: "Đang mở", not_yet: "Chưa đến giờ", closed: "Đã hết giờ", off: "Đã tắt" };
@@ -24,15 +25,7 @@ export default function LinkCards({ sessions, roomSlug }) {
     try { await navigator.clipboard.writeText(text); } catch { window.prompt("Copy:", text); }
     setCopied(key); setTimeout(() => setCopied((c) => (c === key ? "" : c)), 2000);
   };
-  const showDrafts = async (id) => {
-    if (drafts?.id === id) { setDrafts(null); return; }
-    setDrafts({ id, rows: null });
-    try {
-      const res = await fetch(`/api/teacher/drafts?session=${encodeURIComponent(id)}`, { cache: "no-store" });
-      const j = await res.json();
-      setDrafts({ id, rows: res.ok ? j.rows || [] : "error" });
-    } catch { setDrafts({ id, rows: "error" }); }
-  };
+  const showDrafts = (id) => setDrafts((d) => (d?.id === id ? null : { id }));
   const setRoom = async (s, hours) => {
     const res = await fetch(`/api/teacher/links/${s.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ roomHours: hours }) });
     if (!res.ok) { alert((await res.json().catch(() => ({}))).error || "Không đổi được."); return; }
@@ -41,6 +34,7 @@ export default function LinkCards({ sessions, roomSlug }) {
 
   return (
     <div className="stack">
+      <PauseAlerts />
       {room && (
         <div className="card room-card">
           <p style={{ margin: 0 }}><b>Link phòng thi của bạn</b> — máy phòng lab chỉ cần lưu 1 lần. Học viên mở link này sẽ vào đúng ca thi đang mở của bạn.</p>
@@ -70,16 +64,7 @@ export default function LinkCards({ sessions, roomSlug }) {
               <span className={`meta-chip ${inRoom ? "on" : ""}`}>🚪 {inRoom ? `Trên phòng thi đến ${formatVnShort(s.room_until)}` : "Không hiện trên phòng thi"}</span>
             </div>
             <div className="sess-sched"><span>🕒 {s.opens_at ? `Mở ${formatVnShort(s.opens_at)}` : "Mở ngay"} → {s.closes_at ? `đóng ${formatVnShort(s.closes_at)}` : "không tự đóng"}</span></div>
-            {drafts?.id === s.id && (
-              <div className="sess-drafts">
-                {drafts.rows === null ? <span className="muted">Đang tải…</span>
-                  : drafts.rows === "error" ? <span className="accent">Không tải được.</span>
-                  : !drafts.rows.length ? <span className="muted">Không có ai đang làm dở.</span>
-                  : drafts.rows.map((d, i) => (
-                    <div key={i} className="sess-draft-row"><b>{d.student_name}</b><span className="muted">{d.class_key || "—"}</span><span className="mono muted">lưu lúc {new Date(d.updated_at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</span></div>
-                  ))}
-              </div>
-            )}
+            {drafts?.id === s.id && <LiveTakers sessionId={s.id} />}
             <div className="sess-actions">
               <button className="btn btn-sm" onClick={() => copy(s.id, link)}>{copied === s.id ? "Đã copy ✓" : "Copy link"}</button>
               <a href={`/test/s/${s.id}`} target="_blank" rel="noreferrer"><button className="btn-ghost btn-sm">Mở thử ↗</button></a>

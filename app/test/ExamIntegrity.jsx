@@ -260,5 +260,8 @@ export function useExamIntegrity({ enabled, active, section }) {
     </>
   ) : null;
 
-  return { start, blockPaste, report, overlay, snapshot, restore };
+  // Extra events from the runner (teacher pause / continue).
+  const note = useCallback((type, extra) => { if (enabled && log.current.startedAt) push(type, extra); }, [enabled]);
+
+  return { start, blockPaste, report, overlay, snapshot, restore, note };
 }

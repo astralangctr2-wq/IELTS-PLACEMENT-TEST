@@ -25,6 +25,44 @@ const roundHalf = (n) => Math.round(n * 2) / 2;
 const words = (t) => (t.trim() ? t.trim().split(/\s+/).length : 0);
 const clean = (t) => (t || "").replace(/^\s*(TASK|PART)\s+\d+\s*$/gim, "").replace(/\(chưa trả lời\)/g, "").trim();
 
+// ---- Aptis: the combined text is "PART n" / "k. question" / answer lines.
+// It is cut into blocks (never changed) so the grader shows prompt → answer
+// → prompt → answer, each answer with its word count. Word targets follow
+// the real Aptis General writing test.
+const APTIS_WORDS = {
+  1: [{ min: 1, max: 5, label: "1–5" }],
+  2: [{ min: 20, max: 30, label: "20–30" }],
+  3: [{ min: 30, max: 40, label: "30–40" }],
+  4: [{ min: 40, max: 60, label: "khoảng 50" }, { min: 120, max: 150, label: "120–150" }],
+};
+const aptisTarget = (part, qi) => { const t = APTIS_WORDS[part]; return t ? t[Math.min(qi, t.length - 1)] : null; };
+const answerWords = (t) => words((t || "").replace(/\(chưa trả lời\)/g, ""));
+
+function aptisBlocks(text) {
+  const t = text || "";
+  const out = [];
+  let part = 0, nextQ = 1, qi = -1, pos = 0;
+  const push = (kind, from, to, extra) => { if (to > from) out.push({ kind, from, to, part, qi, ...extra }); };
+  let cur = null; // open answer block start
+  const lines = t.split("\n");
+  lines.forEach((line, li) => {
+    const from = pos, to = pos + line.length + (li < lines.length - 1 ? 1 : 0);
+    pos = to;
+    const ph = line.match(/^PART\s+(\d+)\s*$/i);
+    const qh = !ph && part ? line.match(/^(\d+)\.\s/) : null;
+    if (ph || (qh && Number(qh[1]) === nextQ)) {
+      if (cur !== null) { push("a", cur, from); cur = null; }
+      if (ph) { part = Number(ph[1]); nextQ = 1; qi = -1; push("part", from, to); cur = to; return; }
+      qi = nextQ - 1; nextQ += 1;
+      push("q", from, to); cur = to; return;
+    }
+    if (cur === null) cur = from;
+  });
+  if (cur !== null) push("a", cur, t.length);
+  // A part with no numbered question keeps one free answer (qi 0).
+  return out.map((b) => (b.kind === "a" && b.qi < 0 ? { ...b, qi: 0 } : b));
+}
+
 // Character ranges of each "TASK n" block (headings and blank edges excluded).
 function taskRanges(text, count) {
   const t = text || "";
@@ -282,6 +320,31 @@ export default function DocGrader({ submissionId, type, text, objectiveBand, ini
   const minWords = !aptis && taskCount > 1 ? (ti === 1 ? 250 : 150) : null;
   const countAll = (k) => annotations.filter((a) => a.tag === k).length;
 
+  // Segments of [from, to) only — a comment crossing two blocks is drawn in
+  // both, keeping its own number.
+  const blockSegs = (from, to) => {
+    const out = [];
+    let pos = from;
+    mine.forEach((a, i) => {
+      const st = Math.max(a.start, from), en = Math.min(a.end, to);
+      if (en <= st) return;
+      if (st > pos) out.push({ text: local.slice(pos, st) });
+      out.push({ text: local.slice(st, en), ann: a, index: i });
+      pos = en;
+    });
+    if (pos < to) out.push({ text: local.slice(pos, to) });
+    return out;
+  };
+  const renderSeg = (s, i) => s.ann ? (
+    <mark key={i} data-gi={s.ann.gi}
+      className={`annot-mark dg-mark ${activeGi === s.ann.gi || hoverGi === s.ann.gi ? "active" : ""}`}
+      style={{ "--tag": TAG_BY_KEY[s.ann.tag]?.color }}
+      data-n={s.index + 1}
+      onMouseEnter={() => setHoverGi(s.ann.gi)} onMouseLeave={() => setHoverGi(null)}
+      onClick={(e) => { e.stopPropagation(); if (window.getSelection()?.isCollapsed !== false) openEdit(s.ann.gi); }}
+    >{s.text}</mark>
+  ) : <span key={i}>{s.text}</span>;
+
   const card = (key, a, isDraft) => {
     const tag = TAG_BY_KEY[(isDraft ? draft.tag : a.tag)] || ANNOTATION_TAGS[0];
     const editing = draft && (isDraft ? draft.gi === undefined : draft.gi === a.gi);
@@ -367,7 +430,7 @@ export default function DocGrader({ submissionId, type, text, objectiveBand, ini
         <div className={`dg-doc ${narrow ? "narrow" : ""}`} ref={wrapRef}>
           <div className="dg-page">
             {aptis
-              ? (Array.isArray(prompts) && prompts.length ? <details className="dg-prompts" open><summary>Đề bài ({prompts.length} phần)</summary>{prompts.map((p, i) => <Prompt key={i} task={p} index={i} count={prompts.length} aptis />)}</details> : null)
+              ? (Array.isArray(prompts) && prompts.length ? <details className="dg-prompts"><summary>Xem đề gốc đầy đủ ({prompts.length} phần)</summary>{prompts.map((p, i) => <Prompt key={i} task={p} index={i} count={prompts.length} aptis />)}</details> : null)
               : <Prompt task={promptOf(ti)} index={ti} count={taskCount} />}
             {!promptOf(ti) && !aptis && <p className="dg-noprompt muted">Không tìm thấy đề bài (bộ đề có thể đã bị xoá).</p>}
             <div className="dg-essay-head">
@@ -376,15 +439,23 @@ export default function DocGrader({ submissionId, type, text, objectiveBand, ini
             </div>
             {clean(local) ? (
               <div ref={essayRef} className="dg-essay serif" onMouseUp={readSelection} onKeyUp={readSelection} onTouchEnd={() => setTimeout(readSelection, 50)}>
-                {segs.map((s, i) => s.ann ? (
-                  <mark key={i} data-gi={s.ann.gi}
-                    className={`annot-mark dg-mark ${activeGi === s.ann.gi || hoverGi === s.ann.gi ? "active" : ""}`}
-                    style={{ "--tag": TAG_BY_KEY[s.ann.tag]?.color }}
-                    data-n={s.index + 1}
-                    onMouseEnter={() => setHoverGi(s.ann.gi)} onMouseLeave={() => setHoverGi(null)}
-                    onClick={(e) => { e.stopPropagation(); if (window.getSelection()?.isCollapsed !== false) openEdit(s.ann.gi); }}
-                  >{s.text}</mark>
-                ) : <span key={i}>{s.text}</span>)}
+                {aptis ? aptisBlocks(local).map((bk, bi) => {
+                  // Blank lines at the end of a block are kept in the text (the
+                  // comment offsets count them) but not drawn: the blocks space themselves.
+                  let end = bk.to;
+                  while (end > bk.from && /\s/.test(local[end - 1])) end--;
+                  const inner = [...blockSegs(bk.from, end).map(renderSeg), end < bk.to ? <span key="ws" className="dg-ws">{local.slice(end, bk.to)}</span> : null];
+                  if (bk.kind === "part") {
+                    const pr = promptOf(bk.part - 1);
+                    return <div key={bi} className="dg-ap-part" data-prompt={pr?.prompt || ""}>{inner}</div>;
+                  }
+                  if (bk.kind === "q") return <div key={bi} className="dg-ap-q">{inner}</div>;
+                  const n = answerWords(local.slice(bk.from, bk.to));
+                  const tg = aptisTarget(bk.part, bk.qi);
+                  const ok = tg ? n >= tg.min && n <= tg.max : true;
+                  const wc = !n ? "Chưa trả lời" : `${n} từ${tg ? ` · yêu cầu ${tg.label} ${ok ? "✓" : n < tg.min ? "⚠ thiếu" : "⚠ thừa"}` : ""}`;
+                  return <div key={bi} className={`dg-ap-a ${!n ? "empty" : ok ? "ok" : "warn"}`} data-wc={wc}>{inner}</div>;
+                }) : segs.map(renderSeg)}
               </div>
             ) : <p className="muted"><b>Học viên không viết phần này.</b></p>}
             {msg && <p className="accent" style={{ fontSize: 13, margin: "8px 0 0" }}>{msg}</p>}

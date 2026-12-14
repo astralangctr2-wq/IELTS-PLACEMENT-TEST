@@ -146,6 +146,8 @@ export default function ResultSheet({ data, initial, classmates = [], rights = A
   const [active, setActive] = useState(null);
   const [view, setView] = useState("edit"); // narrow screens: edit | preview
   const [fit, setFit] = useState(true);
+  const [missOpen, setMissOpen] = useState(false);
+  const dockRef = useRef(null);
   const [scale, setScale] = useState(1);
   const [q, setQ] = useState("");
   const [onlyTodo, setOnlyTodo] = useState(false);
@@ -285,6 +287,14 @@ export default function ResultSheet({ data, initial, classmates = [], rights = A
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  // "Còn thiếu" list: closes when the teacher starts typing or clicks elsewhere
+  useEffect(() => {
+    if (!missOpen) return;
+    const close = (e) => { if (!dockRef.current?.contains(e.target)) setMissOpen(false); };
+    document.addEventListener("focusin", close);
+    document.addEventListener("pointerdown", close);
+    return () => { document.removeEventListener("focusin", close); document.removeEventListener("pointerdown", close); };
+  }, [missOpen]);
   useEffect(() => {
     if (!active) return;
     const t = document.querySelector(`.sb-preview [data-psec="${active}"]`);
@@ -551,14 +561,23 @@ export default function ResultSheet({ data, initial, classmates = [], rights = A
               </>
             )}
 
-            <div className="sb-dock">
+            <div className="sb-dock" ref={dockRef}>
               <div className="sb-miss">
-                {missing.length ? <><span>Còn thiếu:</span>{missing.map((m) => <button key={m.key + m.label} onClick={() => jump(m.key)}>{m.label}</button>)}</> : <span className="sb-ok">✓ Đủ các mục</span>}
+                {missing.length ? (
+                  <>
+                    <button type="button" className="sb-miss-tog" aria-expanded={missOpen} onClick={() => setMissOpen((o) => !o)}>⚠ Còn thiếu {missing.length} <span aria-hidden="true">{missOpen ? "▴" : "▾"}</span></button>
+                    {missOpen && (
+                      <div className="sb-miss-pop" role="menu">
+                        {missing.map((m) => <button type="button" role="menuitem" key={m.key + m.label} onClick={() => { setMissOpen(false); jump(m.key); }}>{m.label}</button>)}
+                      </div>
+                    )}
+                  </>
+                ) : <span className="sb-ok">✓ Đủ các mục</span>}
               </div>
               {isTeacher && (
                 <div className="sb-handin">
                   {handState === "confirm" ? (
-                    <><span className="sb-warn">Còn thiếu: {myMissing.map((m) => m.label).join(", ")}</span><button className="sb-btn" onClick={() => handIn([data.id], true)}>Vẫn nộp</button><button className="sb-link" onClick={() => setHandState("")}>Huỷ</button></>
+                    <><span className="sb-warn" title={myMissing.map((m) => m.label).join(", ")}>Còn thiếu {myMissing.length} mục</span><button className="sb-btn" onClick={() => handIn([data.id], true)}>Vẫn nộp</button><button className="sb-link" onClick={() => setHandState("")}>Huỷ</button></>
                   ) : (
                     <><button className="sb-btn" disabled={handState === "sending"} onClick={() => handIn([data.id])}>{handState === "sending" ? "Đang nộp…" : handedAt ? "Nộp lại" : "Nộp phiếu cho admin"}</button>
                       {handedAt && <span className="sb-handed">✓ Đã nộp {when(handedAt)}</span>}

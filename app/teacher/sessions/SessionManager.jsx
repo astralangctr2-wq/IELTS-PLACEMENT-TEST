@@ -31,6 +31,7 @@ export default function SessionManager({ initialSessions, banks, initialCategory
   const [skills, setSkills] = useState({ grammar: true, reading: true, listening: true, writing: true });
   const [times, setTimes] = useState({ grammar: 40, reading: 40, writing: 30 });
   const [listeningPlays, setListeningPlays] = useState(1);
+  const [pauseWarnMin, setPauseWarnMin] = useState(15); // Aptis: flag a pause longer than this
   const [mode, setMode] = useState("exam"); // "exam" | "practice"
   const [className, setClassName] = useState("");
   const [opensAt, setOpensAt] = useState(""); // VN wall clock, datetime-local
@@ -50,6 +51,8 @@ export default function SessionManager({ initialSessions, banks, initialCategory
     return b ? b.name : "(bộ đề đã xoá)";
   };
 
+  const isAptisBank = (id) => banks.find((bk) => bk.id === id)?.category === "aptis";
+
   const toggleSkill = (s) => setSkills((prev) => ({ ...prev, [s]: !prev[s] }));
 
   const create = async () => {
@@ -66,6 +69,7 @@ export default function SessionManager({ initialSessions, banks, initialCategory
           skills: chosenSkills,
           timeLimits: times,
           listeningPlays,
+          pauseWarnMin: isAptisBank(contentBankId) ? pauseWarnMin : null,
           mode,
           className: className.trim() || null,
           survey,
@@ -117,6 +121,7 @@ export default function SessionManager({ initialSessions, banks, initialCategory
     setSkills({ grammar: x.skills.includes("grammar"), reading: x.skills.includes("reading"), listening: x.skills.includes("listening"), writing: x.skills.includes("writing") });
     setTimes((prev) => ({ grammar: tl.grammar || prev.grammar, reading: tl.reading || prev.reading, writing: tl.writing || prev.writing }));
     setListeningPlays(tl.listeningPlays || 1);
+    setPauseWarnMin(tl.pauseWarnMin || 15);
     setMode(tl.mode === "practice" ? "practice" : "exam");
     setSurvey(tl.survey === true);
     setTeacherId(x.teacher_id && teachers.some((t) => t.id === x.teacher_id && t.active) ? x.teacher_id : "");
@@ -288,6 +293,13 @@ export default function SessionManager({ initialSessions, banks, initialCategory
             />
           </div>
         </div>
+        {isAptisBank(contentBankId) && (skills.reading || skills.writing) && (
+          <div style={{ marginTop: 14 }}>
+            <p className="mono muted" style={{ fontSize: 11, marginBottom: 4 }}>Tạm dừng (Aptis) — báo GV khi một học viên bị dừng quá (phút)</p>
+            <input type="number" min={1} max={600} value={pauseWarnMin} placeholder="không báo" onChange={(e) => setPauseWarnMin(e.target.value)} style={{ width: 90 }} />
+            <p className="muted" style={{ fontSize: 12, margin: "4px 0 0" }}>GV được giao link bấm ⏸ ở “Đang làm” để dừng bài Reading / Writing của từng em (vd gọi đi thi Speaking). Không giới hạn thời gian dừng; quá số phút này GV thấy cảnh báo. Để trống = không cảnh báo.</p>
+          </div>
+        )}
         </>}
 
         <label className="option" style={{ cursor: "pointer", marginTop: 16 }}>
@@ -312,7 +324,7 @@ export default function SessionManager({ initialSessions, banks, initialCategory
         )}
       </div>}
 
-      <SessionList sessions={sessions} setSessions={setSessions} bankName={bankName} classOptions={knownClasses} teachers={teachers} onClone={cloneFrom} />
+      <SessionList sessions={sessions} setSessions={setSessions} bankName={bankName} isAptisBank={isAptisBank} classOptions={knownClasses} teachers={teachers} onClone={cloneFrom} />
     </div>
   );
 }

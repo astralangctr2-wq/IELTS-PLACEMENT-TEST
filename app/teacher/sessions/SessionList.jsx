@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { vnInputToIso, isoToVnInput, formatVnShort, scheduleState } from "@/lib/vnTime";
 import { normalizeClassName } from "@/lib/classNames";
+import LiveTakers from "../LiveTakers";
 
 // The exam links already created — one card per link instead of a wide
 // table, so nothing scrolls sideways. Search + status tabs on top; the
@@ -33,7 +34,7 @@ function timeSummary(s) {
 }
 const inTab = (st, tab) => tab === "all" || (tab === "ended" ? st === "closed" || st === "off" : st === tab);
 
-export default function SessionList({ sessions, setSessions, bankName, classOptions = [], teacherMode = false, teachers = [], onClone }) {
+export default function SessionList({ sessions, setSessions, bankName, isAptisBank = () => false, classOptions = [], teacherMode = false, teachers = [], onClone }) {
   const tName = (id) => { const t = teachers.find((x) => x.id === id); return t ? t.name || t.email : "?"; };
   const [gvEdit, setGvEdit] = useState(null); // { id, value }
   const [levelEdit, setLevelEdit] = useState(null); // { id, value }
@@ -65,15 +66,7 @@ export default function SessionList({ sessions, setSessions, bankName, classOpti
   const [timeEdit, setTimeEdit] = useState(null); // { id, grammar, reading, writing, listeningPlays }
   const [drafts, setDrafts] = useState(null); // { id, rows | null (loading) | "error" }
   // Students who started this link and have not submitted yet (autosave).
-  const showDrafts = async (id) => {
-    if (drafts?.id === id) { setDrafts(null); return; }
-    setDrafts({ id, rows: null });
-    try {
-      const res = await fetch(`/api/teacher/drafts?session=${encodeURIComponent(id)}`, { cache: "no-store" });
-      const j = await res.json();
-      setDrafts({ id, rows: res.ok ? j.rows || [] : "error" });
-    } catch { setDrafts({ id, rows: "error" }); }
-  };
+  const showDrafts = (id) => setDrafts((d) => (d?.id === id ? null : { id }));
   const origin = typeof window !== "undefined" ? window.location.origin : "";
 
   const withStatus = useMemo(() => sessions.map((s) => ({ ...s, _st: linkStatus(s) })), [sessions]);
@@ -109,13 +102,14 @@ export default function SessionList({ sessions, setSessions, bankName, classOpti
     setClassEdit(null);
   };
   const saveTimes = async (s) => {
-    const { grammar, reading, writing, listeningPlays } = timeEdit;
-    const res = await patch(s.id, { timeLimits: { grammar, reading, writing }, listeningPlays });
+    const { grammar, reading, writing, listeningPlays, pauseWarnMin } = timeEdit;
+    const res = await patch(s.id, { timeLimits: { grammar, reading, writing }, listeningPlays, ...(pausableLink(s) ? { pauseWarnMin: pauseWarnMin || null } : {}) });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) { alert(d.error || "Không lưu được."); return; }
     setSessions((prev) => prev.map((x) => (x.id === s.id ? { ...x, time_limits: d.timeLimits } : x)));
     setTimeEdit(null);
   };
+  const pausableLink = (s) => isAptisBank(s.content_bank_id) && s.time_limits?.mode !== "practice" && (s.skills || []).some((k) => k === "reading" || k === "writing");
   const toggleSurvey = async (s) => {
     const on = !(s.time_limits?.survey === true);
     await patch(s.id, { survey: on });
@@ -237,6 +231,11 @@ export default function SessionList({ sessions, setSessions, bankName, classOpti
                       <input type="number" min={1} max={5} value={timeEdit.listeningPlays ?? 1} onChange={(e) => setTimeEdit((t) => ({ ...t, listeningPlays: e.target.value }))} style={{ width: 120 }} />
                     </label>
                   )}
+                  {pausableLink(s) && (
+                    <label className="sched-field">Báo GV khi tạm dừng quá (phút)
+                      <input type="number" min={1} max={600} value={timeEdit.pauseWarnMin ?? ""} placeholder="không báo" onChange={(e) => setTimeEdit((t) => ({ ...t, pauseWarnMin: e.target.value }))} style={{ width: 120 }} />
+                    </label>
+                  )}
                   <div className="row" style={{ gap: 6, width: "auto" }}>
                     <button className="btn btn-sm" onClick={() => saveTimes(s)}>Lưu thời gian</button>
                     <button className="btn-ghost btn-sm" onClick={() => setTimeEdit(null)}>Huỷ</button>
@@ -245,8 +244,8 @@ export default function SessionList({ sessions, setSessions, bankName, classOpti
                 </div>
               ) : (
                 <div className="sess-sched">
-                  <span>⏱ {timeSummary(s)}</span>
-                  <button className="btn-ghost btn-xs" onClick={() => setTimeEdit({ id: s.id, grammar: s.time_limits?.grammar ?? "", reading: s.time_limits?.reading ?? "", writing: s.time_limits?.writing ?? "", listeningPlays: s.time_limits?.listeningPlays ?? 1 })}>Sửa thời gian</button>
+                  <span>⏱ {timeSummary(s)}{pausableLink(s) && s.time_limits?.pauseWarnMin ? ` · báo khi dừng quá ${s.time_limits.pauseWarnMin} phút` : ""}</span>
+                  <button className="btn-ghost btn-xs" onClick={() => setTimeEdit({ id: s.id, grammar: s.time_limits?.grammar ?? "", reading: s.time_limits?.reading ?? "", writing: s.time_limits?.writing ?? "", listeningPlays: s.time_limits?.listeningPlays ?? 1, pauseWarnMin: s.time_limits?.pauseWarnMin ?? "" })}>Sửa thời gian</button>
                 </div>
               ))}
 
@@ -271,26 +270,7 @@ export default function SessionList({ sessions, setSessions, bankName, classOpti
                 </div>
               )}
 
-              {drafts?.id === s.id && (
-                <div className="sess-drafts">
-                  {drafts.rows === null ? <span className="muted">Đang tải…</span>
-                    : drafts.rows === "error" ? <span className="accent">Không tải được.</span>
-                    : drafts.rows.length === 0 ? <span className="muted">Không có ai đang làm dở (bài đã nộp không hiện ở đây).</span>
-                    : (
-                      <>
-                        <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>{drafts.rows.length} học viên đã bắt đầu nhưng chưa nộp — bài được lưu tự động, mở lại link là làm tiếp được.</p>
-                        {drafts.rows.map((d, i) => (
-                          <div key={i} className="sess-draft-row">
-                            <b>{d.student_name}</b>
-                            <span className="muted">{d.class_key || "—"}</span>
-                            <span>{SKILL_SHORT[d.stage] || (d.stage === "test" ? "đang làm" : d.stage || "")}</span>
-                            <span className="mono muted">lưu lúc {new Date(d.updated_at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} · {new Date(d.updated_at).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" })}</span>
-                          </div>
-                        ))}
-                      </>
-                    )}
-                </div>
-              )}
+              {drafts?.id === s.id && <LiveTakers sessionId={s.id} showDate />}
 
               <div className="sess-actions">
                 <button className="btn btn-sm" onClick={() => copy(s)}>{copied === s.id ? "Đã copy ✓" : "Copy link"}</button>
