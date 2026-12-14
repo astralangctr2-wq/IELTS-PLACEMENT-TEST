@@ -87,8 +87,8 @@ export default async function SubmissionDetail({ params, searchParams }) {
       {aptis ? (
       <div className="card stack">
         <p className="mono muted" style={{ fontSize: 12 }}>ĐIỂM TỰ ĐỘNG — THANG APTIS (ƯỚC TÍNH)</p>
-        {skills.includes("listening") && <p>Listening: {aptisSkill("listening", s.listening_score, s.listening_total)}</p>}
         {skills.includes("reading") && <p>Reading: {aptisSkill("reading", s.reading_score, s.reading_total)}</p>}
+        {skills.includes("listening") && <p>Listening: {aptisSkill("listening", s.listening_score, s.listening_total)}</p>}
         <p className="muted" style={{ fontSize: 12 }}>Điểm 0–50 quy đổi theo tỷ lệ câu đúng; mốc CEFR theo Aptis General (British Council).</p>
       </div>
       ) : (

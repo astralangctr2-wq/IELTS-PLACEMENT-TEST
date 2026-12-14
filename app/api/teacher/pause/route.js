@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getStaff } from "@/lib/staff";
-import { setPause, openPauses, sessionPausable, canPauseSession } from "@/lib/pauses";
+import { setPause, openPauses, sessionPausable, canPauseSession, draftSkillOf } from "@/lib/pauses";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +22,9 @@ export async function POST(req) {
   if (check.error) return NextResponse.json({ error: check.error }, { status: check.status });
   if (!(await sessionPausable(check.session))) return NextResponse.json({ error: "Chỉ tạm dừng được bài thi Aptis (Reading / Writing) ở chế độ thi." }, { status: 400 });
   try {
+    if (body.on && (await draftSkillOf({ key: `s:${check.session.id}`, name: body.name, cls: body.cls })) === "listening") {
+      return NextResponse.json({ error: `${body.name} đang làm Listening — không tạm dừng được. Dừng khi em sang Writing.` }, { status: 400 });
+    }
     const by = staff.role === "admin" ? "Admin" : staff.name || staff.email || "GV";
     const pause = await setPause({ key: `s:${check.session.id}`, name: body.name, cls: body.cls, on: Boolean(body.on), by });
     return NextResponse.json({ ok: true, pause });

@@ -97,7 +97,7 @@ export function useDraft({ key, active, getSnapshot, name, classKey, deps }) {
     }
   }, [key]);
 
-  return { savedAt, clear, saveLocal };
+  return { savedAt, clear, saveLocal, saveServer };
 }
 
 // Draft on the server for this link + name + class (another computer).

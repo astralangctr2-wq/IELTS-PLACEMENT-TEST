@@ -73,13 +73,13 @@ export default function LiveTakers({ sessionId, showDate = false }) {
     <div className="sess-drafts live-takers">
       <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>
         {rows.length} học viên đang làm (tự cập nhật 10 giây/lần).
-        {pausable ? ` ${pausedRows.length ? `${pausedRows.length} em đang tạm dừng. ` : ""}Bấm ⏸ để dừng bài Reading / Writing của em đó — đồng hồ của em đứng lại cho đến khi bạn cho làm tiếp.` : ""}
+        {pausable ? ` ${pausedRows.length ? `${pausedRows.length} em đang tạm dừng. ` : ""}Bấm ⏸ để dừng bài Reading / Writing của em đó — đồng hồ của em đứng lại cho đến khi bạn cho làm tiếp. Em đang làm Listening thì không dừng được.` : ""}
         {pausable && warnMin ? ` Dừng quá ${warnMin} phút sẽ báo đỏ.` : ""}
       </p>
       {pausable && pickedRows.length > 0 && (
         <div className="row" style={{ gap: 6, justifyContent: "flex-start" }}>
           <span style={{ fontSize: 13 }}>Đã chọn {pickedRows.length} em:</span>
-          <button className="btn btn-xs" onClick={() => act(pickedRows.filter((d) => !d.pause?.paused), true)}>⏸ Tạm dừng</button>
+          <button className="btn btn-xs" onClick={() => act(pickedRows.filter((d) => !d.pause?.paused && (d.skill || d.stage) !== "listening"), true)}>⏸ Tạm dừng</button>
           <button className="btn-ghost btn-xs" onClick={() => act(pickedRows.filter((d) => d.pause?.paused), false)}>▶ Cho làm tiếp</button>
           <button className="btn-ghost btn-xs" onClick={() => setPicked(new Set())}>Bỏ chọn</button>
         </div>
@@ -101,13 +101,14 @@ export default function LiveTakers({ sessionId, showDate = false }) {
                 <span className={`pause-chip ${over(d) ? "over" : ""}`} title={p.pausedBy ? `Dừng bởi ${p.pausedBy} lúc ${hhmm(p.pausedAt)}` : ""}>
                   ⏸ Đang dừng {mmss(pausedMs(d))}{over(d) ? ` · quá ${warnMin} phút` : ""}
                 </span>
-                {sk === "listening" && <span className="muted" style={{ fontSize: 12 }}>(đang nghe — dừng khi sang Reading)</span>}
                 <button className="btn btn-xs" disabled={busy[k]} onClick={() => act([d], false)}>▶ Cho làm tiếp</button>
               </>
             ) : (
               <>
                 {p?.count ? <span className="muted" style={{ fontSize: 12 }}>đã dừng {p.count} lần · {mmss(p.totalMs)}</span> : null}
-                <button className="btn-ghost btn-xs" disabled={busy[k]} onClick={() => act([d], true)}>⏸ Tạm dừng</button>
+                {sk === "listening"
+                  ? <button className="btn-ghost btn-xs" disabled title="Listening không tạm dừng được (audio đang phát)">Đang nghe — không dừng được</button>
+                  : <button className="btn-ghost btn-xs" disabled={busy[k]} onClick={() => act([d], true)}>⏸ Tạm dừng</button>}
               </>
             ))}
           </div>

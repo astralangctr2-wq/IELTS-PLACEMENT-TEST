@@ -1,14 +1,31 @@
-CẬP NHẬT 14/12/2026 (bản gộp) — Writing trên link chữa bài · Tạm dừng Aptis · Chấm Writing Aptis · Khung "Còn thiếu"
+CẬP NHẬT 14/12/2026 (bản gộp 3) — Listening không tạm dừng · Thứ tự thi Aptis · Writing trên link chữa bài · Tạm dừng Aptis · Chấm Writing Aptis · Khung "Còn thiếu"
 
-Bản này GỘP cả gói "tam-dung-aptis-va-chua-writing.zip" gửi trước đó.
-Đã chép gói trước hay chưa thì cũng chỉ cần chép gói này.
+Bản này GỘP cả 3 gói gửi trước đó hôm nay (tam-dung-aptis-va-chua-writing.zip,
+cap-nhat-14-12-ban-gop.zip, cap-nhat-14-12-ban-gop-2.zip).
+Đã chép gói nào hay chưa thì cũng chỉ cần chép gói này.
 
 CÁCH CÀI
 1. Giải nén, chép thư mục app và lib đè lên thư mục web (chọn "Replace").
 2. GitHub Desktop: Commit → Push. Vercel tự deploy.
 Không cần sửa database. Dữ liệu cũ không đổi.
 
-MỚI TRONG BẢN NÀY — Writing trên link chữa bài
+MỚI TRONG BẢN NÀY — Listening không tạm dừng
+- Em đang làm Listening: nút ⏸ mờ, ghi "Đang nghe — không dừng được";
+  máy chủ cũng từ chối lệnh dừng.
+- Lệnh dừng gửi đúng lúc em vừa sang Listening: tự huỷ, không giữ lại cho Writing.
+- Đổi kỹ năng là máy học viên báo ngay cho danh sách "Đang làm".
+- Sửa ở: lib/pauses.js, app/api/pause/route.js, app/api/teacher/pause/route.js,
+  app/test/AptisRunner.jsx, app/test/useDraft.jsx, app/teacher/LiveTakers.jsx.
+
+GÓI TRƯỚC — Thứ tự thi Aptis
+- Thứ tự thi: Reading → Listening → Writing (như thi thật, bỏ Grammar & Vocab
+  và Speaking vì không thi trên web). Link có ít kỹ năng hơn vẫn giữ thứ tự này.
+- Sửa ở: app/test/AptisRunner.jsx, app/teacher/LiveTakers.jsx,
+  app/teacher/[id]/page.jsx (trang chấm hiện Reading trước Listening).
+- Nên deploy ngoài giờ thi: học viên đang làm dở bài Aptis lúc deploy có thể
+  bị mở lại sai trang.
+
+GÓI TRƯỚC — Writing trên link chữa bài
 - Học viên gõ tên + lớp ở link chữa bài → có thêm tab "Writing của bạn"
   (chỉ khi admin đã công bố link chữa bài, như phần trắc nghiệm).
 - Hiện: điểm (IELTS: band từng tiêu chí, từng Task, band Writing;

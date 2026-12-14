@@ -10,7 +10,9 @@
 // Layout follows the real computer-based Aptis test:
 //   - one part per screen (Listening Part 1 = one question per screen),
 //     with Back / Next and a page strip to jump within the current skill;
-//   - skills run in order (Listening → Reading → Writing); once a skill is
+//   - skills run in the real test's order (Reading → Listening → Writing;
+//     Grammar & Vocabulary and Speaking are not taken here) — whatever
+//     skills a link has, they keep this order; once a skill is
 //     finished you cannot go back to it;
 //   - each recording has a limited number of plays and cannot be scrubbed;
 //   - dropdowns sit inside the sentence (Reading Part 1) or above each
@@ -28,7 +30,7 @@ import { useExamIntegrity } from "./ExamIntegrity";
 import { normalizeClassName } from "@/lib/classNames";
 
 const FONT_ZOOM = { small: 0.9, medium: 1, large: 1.15 };
-const SKILL_ORDER = ["listening", "reading", "writing"];
+const SKILL_ORDER = ["reading", "listening", "writing"];
 const SKILL_LABEL = { listening: "Listening", reading: "Reading", writing: "Writing" };
 // Aptis Writing hard word limits (recommended range is shown as a hint).
 const WRITING_LIMIT = { 1: 10, 2: 45, 3: 60 };
@@ -614,12 +616,14 @@ export default function AptisRunner({ config }) {
   // ---- Teacher pause: ask the server every 5 s (Aptis exam links only).
   const pausableSkill = skill === "reading" || skill === "writing";
   const canPause = !practice && Boolean(config.sessionId);
+  const skillRef = useRef(skill);
+  skillRef.current = skill;
   useEffect(() => {
     if (!canPause || stage !== "test" || !studentName.trim()) return;
     let stop = false;
     const check = async () => {
       try {
-        const u = `/api/pause?key=${encodeURIComponent(draftKey)}&name=${encodeURIComponent(studentName)}&cls=${encodeURIComponent(classKey || "")}`;
+        const u = `/api/pause?key=${encodeURIComponent(draftKey)}&name=${encodeURIComponent(studentName)}&cls=${encodeURIComponent(classKey || "")}&skill=${encodeURIComponent(skillRef.current || "")}`;
         const j = await (await fetch(u, { cache: "no-store" })).json();
         if (stop) return;
         setServerPaused(Boolean(j.paused));
@@ -628,9 +632,20 @@ export default function AptisRunner({ config }) {
     check();
     const t = setInterval(check, 5000);
     return () => { stop = true; clearInterval(t); };
-  }, [canPause, stage, studentName, classKey, draftKey]);
-  // The pause takes effect on Reading / Writing only (a student still on
-  // Listening is stopped as soon as they reach Reading).
+  }, [canPause, stage, studentName, classKey, draftKey, skill]);
+  // A new skill starts unpaused until the server says otherwise for it,
+  // and the server copy learns the new skill at once (the teacher's
+  // "Đang làm" list shows who can be paused from it).
+  useEffect(() => {
+    setServerPaused(false);
+    if (stage !== "test" || !skill) return;
+    const t = setTimeout(() => draft.saveServer(), 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skill]);
+  // The pause takes effect on Reading / Writing only. On Listening the
+  // server drops it (the skill is sent with each check), so it is never
+  // kept for later.
   useEffect(() => {
     if (stage === "test" && serverPaused && pausableSkill && pauseSince === null && !submittedRef.current) {
       setConfirmBox(null);
@@ -742,8 +757,8 @@ export default function AptisRunner({ config }) {
         {pendingDraft && <div style={{ maxWidth: 560 }}><DraftPrompt draft={pendingDraft.draft} fromServer={pendingDraft.fromServer} onResume={resumeDraft} onDiscard={discardDraft} /></div>}
         <div className="card stack" style={{ maxWidth: 560 }}>
           <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.8 }}>
-            {activeSkills.includes("listening") && <li>Listening: {count("listening")} câu — {practice ? "nghe không giới hạn, có thể tạm dừng." : `mỗi đoạn ghi âm nghe tối đa ${maxPlays} lần.`}</li>}
             {activeSkills.includes("reading") && <li>Reading: {count("reading")} câu{config.timeLimits?.reading ? ` — ${config.timeLimits.reading} phút` : ""}.</li>}
+            {activeSkills.includes("listening") && <li>Listening: {count("listening")} câu — {practice ? "nghe không giới hạn, có thể tạm dừng." : `mỗi đoạn ghi âm nghe tối đa ${maxPlays} lần.`}</li>}
             {activeSkills.includes("writing") && <li>Writing: {content.writing.tasks.length} phần{config.timeLimits?.writing ? ` — ${config.timeLimits.writing} phút` : ""}.</li>}
           </ul>
           <p className="muted" style={{ fontSize: 13, margin: 0 }}>
