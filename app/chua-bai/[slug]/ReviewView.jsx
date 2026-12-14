@@ -9,6 +9,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { parsePassageBlocks } from "@/lib/content";
+import { ieltsWritingBandFromTasks } from "@/lib/grading";
+import WritingReview from "./WritingReview";
 
 const fmtTime = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
@@ -220,8 +222,14 @@ export default function ReviewView({ slug, title, skills, preview }) {
     }
   };
 
-  const active = skills.find((s) => s.skill === tab) || skills[0];
+  // Writing: a tab of its own once the student has found their test.
+  const tabs = mine?.writing ? [...skills, { skill: "writing", label: "Writing của bạn", sections: [] }] : skills;
+  const active = tabs.find((s) => s.skill === tab) || tabs[0];
   const mySkill = mine?.skills?.[active?.skill];
+  const w = mine?.writing;
+  const wScore = !w?.graded ? "chưa chữa"
+    : w.type === "aptis" ? (Number.isFinite(w.scores?.writingScore) ? `${w.scores.writingScore}/50` : "—")
+    : (() => { const b = ieltsWritingBandFromTasks((w.scores?.tasks || []).map((c) => ({ criteria: Object.fromEntries(Object.entries(c).map(([k, v]) => [k, { score: v }])) }))); return b === null ? "—" : b.toFixed(1); })();
 
   return (
     <div className="rv-wrap">
@@ -243,19 +251,21 @@ export default function ReviewView({ slug, title, skills, preview }) {
           <div className="rv-me-result">
             <span><b>{mine.name}</b></span>
             {skills.map((s) => mine.skills[s.skill] && <span key={s.skill} className="rv-score">{s.label}: <b>{mine.skills[s.skill].score[0]}/{mine.skills[s.skill].score[1]}</b></span>)}
+            {w && <button type="button" className="rv-score rv-score-btn" onClick={() => setTab("writing")}>Writing: <b>{wScore}</b> →</button>}
             <label className="rv-filter"><input type="checkbox" checked={onlyWrong} onChange={(e) => setOnlyWrong(e.target.checked)} /> Chỉ hiện câu sai</label>
           </div>
         )}
       </form>
 
-      {skills.length > 1 && (
+      {tabs.length > 1 && (
         <div className="rv-tabs" role="tablist">
-          {skills.map((s) => (
+          {tabs.map((s) => (
             <button key={s.skill} role="tab" className={s.skill === active.skill ? "btn btn-sm" : "btn-ghost btn-sm"} onClick={() => setTab(s.skill)}>{s.label}</button>
           ))}
         </div>
       )}
 
+      {active?.skill === "writing" && w && <WritingReview w={w} />}
       {active && active.sections.map((sec) => (
         active.skill === "reading"
           ? <ReadingSection key={`r${sec.index}`} sec={sec} mine={mySkill} onlyWrong={onlyWrong} />

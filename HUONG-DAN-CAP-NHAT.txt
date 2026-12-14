@@ -1,28 +1,39 @@
-CẬP NHẬT 14/12/2026 — Tạm dừng bài Aptis · Chấm Writing Aptis · Khung "Còn thiếu"
+CẬP NHẬT 14/12/2026 (bản gộp) — Writing trên link chữa bài · Tạm dừng Aptis · Chấm Writing Aptis · Khung "Còn thiếu"
+
+Bản này GỘP cả gói "tam-dung-aptis-va-chua-writing.zip" gửi trước đó.
+Đã chép gói trước hay chưa thì cũng chỉ cần chép gói này.
 
 CÁCH CÀI
 1. Giải nén, chép thư mục app và lib đè lên thư mục web (chọn "Replace").
 2. GitHub Desktop: Commit → Push. Vercel tự deploy.
-Không cần sửa database bằng tay: bảng test_pauses tự tạo ở lần dùng đầu.
-Dữ liệu cũ không đổi (bài làm, chú thích Writing, phiếu).
+Không cần sửa database. Dữ liệu cũ không đổi.
 
-FILE MỚI
+MỚI TRONG BẢN NÀY — Writing trên link chữa bài
+- Học viên gõ tên + lớp ở link chữa bài → có thêm tab "Writing của bạn"
+  (chỉ khi admin đã công bố link chữa bài, như phần trắc nghiệm).
+- Hiện: điểm (IELTS: band từng tiêu chí, từng Task, band Writing;
+  Aptis: Part 1–4, /50, CEFR), đề → bài làm, chỗ GV tô màu + ghi chú sửa.
+- KHÔNG hiện: nhận xét trên phiếu, điểm mạnh / cần cải thiện, ghi chú chung.
+- Bài chưa chấm: "Giáo viên chưa chữa phần Writing của bạn".
+
+FILE MỚI (cả 2 bản)
+  lib/writingBlocks.js                     (mới bản này)
+  app/chua-bai/[slug]/WritingReview.jsx    (mới bản này)
   lib/pauses.js
   app/api/pause/route.js
   app/api/teacher/pause/route.js
   app/teacher/LiveTakers.jsx
 
 FILE SỬA
-  app/teacher/[id]/phieu/ResultSheet.jsx   khung "Còn thiếu" gọn 1 dòng
-  app/teacher/[id]/DocGrader.jsx           Writing Aptis: đề → bài HV, đếm số từ
-  app/teacher/[id]/IntegrityCard.jsx       hiện lịch sử tạm dừng
-  app/test/AptisRunner.jsx                 màn hình tạm dừng phía HV
-  app/test/ExamIntegrity.jsx               ghi sự kiện dừng / làm tiếp
-  app/teacher/links/LinkCards.jsx          nút ⏸ / ▶ + cảnh báo (GV)
-  app/teacher/sessions/SessionList.jsx     nút ⏸ / ▶ + sửa số phút cảnh báo (Admin)
-  app/teacher/sessions/SessionManager.jsx  ô "báo khi dừng quá … phút" lúc tạo link
-  app/api/teacher/drafts/route.js          danh sách Đang làm kèm trạng thái dừng
-  app/api/teacher/sessions/[id]/route.js   lưu số phút cảnh báo
-  app/api/submissions/route.js             lưu lịch sử dừng vào bài nộp
-  lib/drafts.js, lib/testSessions.js, lib/integrity.js
+  lib/bankReview.js                        (bản này) tra bài: kèm Writing đã chấm
+  app/chua-bai/[slug]/ReviewView.jsx       (bản này) tab Writing của bạn
+  app/teacher/[id]/DocGrader.jsx           dùng chung lib/writingBlocks.js
   app/globals.css
+  app/teacher/[id]/phieu/ResultSheet.jsx
+  app/teacher/[id]/IntegrityCard.jsx
+  app/test/AptisRunner.jsx, app/test/ExamIntegrity.jsx
+  app/teacher/links/LinkCards.jsx
+  app/teacher/sessions/SessionList.jsx, SessionManager.jsx
+  app/api/teacher/drafts/route.js, app/api/teacher/sessions/[id]/route.js
+  app/api/submissions/route.js
+  lib/drafts.js, lib/testSessions.js, lib/integrity.js

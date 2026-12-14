@@ -19,63 +19,12 @@ import {
   IELTS_CRITERIA, ieltsTaskCount, ieltsTaskBand, ieltsWritingBandFromTasks, ieltsTasksOf, ieltsCriterionLabel,
   APTIS_WRITING_PARTS, aptisSuggestedWriting, aptisCefr,
 } from "@/lib/grading";
+import { taskRanges, aptisBlocks, aptisWordInfo, trimEnd } from "@/lib/writingBlocks";
 
 const BANDS = Array.from({ length: 19 }, (_, i) => i / 2);
 const roundHalf = (n) => Math.round(n * 2) / 2;
 const words = (t) => (t.trim() ? t.trim().split(/\s+/).length : 0);
 const clean = (t) => (t || "").replace(/^\s*(TASK|PART)\s+\d+\s*$/gim, "").replace(/\(chưa trả lời\)/g, "").trim();
-
-// ---- Aptis: the combined text is "PART n" / "k. question" / answer lines.
-// It is cut into blocks (never changed) so the grader shows prompt → answer
-// → prompt → answer, each answer with its word count. Word targets follow
-// the real Aptis General writing test.
-const APTIS_WORDS = {
-  1: [{ min: 1, max: 5, label: "1–5" }],
-  2: [{ min: 20, max: 30, label: "20–30" }],
-  3: [{ min: 30, max: 40, label: "30–40" }],
-  4: [{ min: 40, max: 60, label: "khoảng 50" }, { min: 120, max: 150, label: "120–150" }],
-};
-const aptisTarget = (part, qi) => { const t = APTIS_WORDS[part]; return t ? t[Math.min(qi, t.length - 1)] : null; };
-const answerWords = (t) => words((t || "").replace(/\(chưa trả lời\)/g, ""));
-
-function aptisBlocks(text) {
-  const t = text || "";
-  const out = [];
-  let part = 0, nextQ = 1, qi = -1, pos = 0;
-  const push = (kind, from, to, extra) => { if (to > from) out.push({ kind, from, to, part, qi, ...extra }); };
-  let cur = null; // open answer block start
-  const lines = t.split("\n");
-  lines.forEach((line, li) => {
-    const from = pos, to = pos + line.length + (li < lines.length - 1 ? 1 : 0);
-    pos = to;
-    const ph = line.match(/^PART\s+(\d+)\s*$/i);
-    const qh = !ph && part ? line.match(/^(\d+)\.\s/) : null;
-    if (ph || (qh && Number(qh[1]) === nextQ)) {
-      if (cur !== null) { push("a", cur, from); cur = null; }
-      if (ph) { part = Number(ph[1]); nextQ = 1; qi = -1; push("part", from, to); cur = to; return; }
-      qi = nextQ - 1; nextQ += 1;
-      push("q", from, to); cur = to; return;
-    }
-    if (cur === null) cur = from;
-  });
-  if (cur !== null) push("a", cur, t.length);
-  // A part with no numbered question keeps one free answer (qi 0).
-  return out.map((b) => (b.kind === "a" && b.qi < 0 ? { ...b, qi: 0 } : b));
-}
-
-// Character ranges of each "TASK n" block (headings and blank edges excluded).
-function taskRanges(text, count) {
-  const t = text || "";
-  const heads = [...t.matchAll(/^TASK \d+\s*$/gm)];
-  if (count <= 1 || heads.length < count) return [{ from: 0, to: t.length }];
-  return heads.map((m, i) => {
-    let from = m.index + m[0].length;
-    let to = i + 1 < heads.length ? heads[i + 1].index : t.length;
-    while (from < to && /\s/.test(t[from])) from++;
-    while (to > from && /\s/.test(t[to - 1])) to--;
-    return { from, to };
-  });
-}
 
 function offsetIn(container, node, offset) {
   const r = document.createRange();
@@ -442,19 +391,15 @@ export default function DocGrader({ submissionId, type, text, objectiveBand, ini
                 {aptis ? aptisBlocks(local).map((bk, bi) => {
                   // Blank lines at the end of a block are kept in the text (the
                   // comment offsets count them) but not drawn: the blocks space themselves.
-                  let end = bk.to;
-                  while (end > bk.from && /\s/.test(local[end - 1])) end--;
+                  const end = trimEnd(local, bk.from, bk.to);
                   const inner = [...blockSegs(bk.from, end).map(renderSeg), end < bk.to ? <span key="ws" className="dg-ws">{local.slice(end, bk.to)}</span> : null];
                   if (bk.kind === "part") {
                     const pr = promptOf(bk.part - 1);
                     return <div key={bi} className="dg-ap-part" data-prompt={pr?.prompt || ""}>{inner}</div>;
                   }
                   if (bk.kind === "q") return <div key={bi} className="dg-ap-q">{inner}</div>;
-                  const n = answerWords(local.slice(bk.from, bk.to));
-                  const tg = aptisTarget(bk.part, bk.qi);
-                  const ok = tg ? n >= tg.min && n <= tg.max : true;
-                  const wc = !n ? "Chưa trả lời" : `${n} từ${tg ? ` · yêu cầu ${tg.label} ${ok ? "✓" : n < tg.min ? "⚠ thiếu" : "⚠ thừa"}` : ""}`;
-                  return <div key={bi} className={`dg-ap-a ${!n ? "empty" : ok ? "ok" : "warn"}`} data-wc={wc}>{inner}</div>;
+                  const wc = aptisWordInfo(local, bk);
+                  return <div key={bi} className={`dg-ap-a ${wc.cls}`} data-wc={wc.label}>{inner}</div>;
                 }) : segs.map(renderSeg)}
               </div>
             ) : <p className="muted"><b>Học viên không viết phần này.</b></p>}
