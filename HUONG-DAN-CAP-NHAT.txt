@@ -1,7 +1,7 @@
-CẬP NHẬT 14/12/2026 (bản gộp 3) — Listening không tạm dừng · Thứ tự thi Aptis · Writing trên link chữa bài · Tạm dừng Aptis · Chấm Writing Aptis · Khung "Còn thiếu"
+CẬP NHẬT 16/12/2026 (bản gộp 4) — Đăng nhập bị từ chối · Listening không tạm dừng · Thứ tự thi Aptis · Writing trên link chữa bài · Tạm dừng Aptis · Chấm Writing Aptis · Khung "Còn thiếu"
 
-Bản này GỘP cả 3 gói gửi trước đó hôm nay (tam-dung-aptis-va-chua-writing.zip,
-cap-nhat-14-12-ban-gop.zip, cap-nhat-14-12-ban-gop-2.zip).
+Bản này GỘP cả 4 gói gửi trước đó (tam-dung-aptis-va-chua-writing.zip,
+cap-nhat-14-12-ban-gop.zip, -2.zip, -3.zip).
 Đã chép gói nào hay chưa thì cũng chỉ cần chép gói này.
 
 CÁCH CÀI
@@ -9,7 +9,17 @@ CÁCH CÀI
 2. GitHub Desktop: Commit → Push. Vercel tự deploy.
 Không cần sửa database. Dữ liệu cũ không đổi.
 
-MỚI TRONG BẢN NÀY — Listening không tạm dừng
+MỚI TRONG BẢN NÀY — Đăng nhập bị từ chối (trang Quản lý → Giáo viên)
+- Gmail không có trong danh sách GV (hoặc đã bị tắt quyền) bấm "Đăng nhập
+  bằng Google" → bị chặn như trước, và giờ được ghi lại: email, tên Google,
+  số lần, giờ gần nhất (giữ 90 ngày).
+- Nút "Cấp quyền" / "Bật lại quyền" cho GV thật bị quên; "Bỏ qua", "Xoá hết".
+- Bảng login_denied tự tạo, không cần sửa database.
+- File mới: app/api/admin/denied/route.js, app/teacher/admin/DeniedLogins.jsx
+- File sửa: lib/staff.js, app/api/auth/google/callback/route.js,
+  app/teacher/admin/page.jsx, app/globals.css
+
+GÓI TRƯỚC — Listening không tạm dừng
 - Em đang làm Listening: nút ⏸ mờ, ghi "Đang nghe — không dừng được";
   máy chủ cũng từ chối lệnh dừng.
 - Lệnh dừng gửi đúng lúc em vừa sang Listening: tự huỷ, không giữ lại cho Writing.

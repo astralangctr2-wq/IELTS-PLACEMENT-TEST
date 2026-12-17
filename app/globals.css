@@ -1445,6 +1445,9 @@ input.sb-inp { padding: 8px 10px; font-size: 14px; border-radius: 8px; }
 .btn-google:hover { border-color: var(--primary); }
 .gv-card.off { opacity: 0.6; }
 .gv-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.denied-card { border-left: 4px solid var(--danger); }
+.denied-list { display: grid; gap: 6px; }
+.denied-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
 /* bell */
 .bell { position: relative; }
 .bell-btn { position: relative; }

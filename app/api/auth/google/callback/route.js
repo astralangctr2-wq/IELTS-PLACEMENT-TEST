@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { readToken, teacherCookie, appOrigin, GOOGLE_TOKEN_URL, getTeacherByEmail, touchTeacherLogin } from "@/lib/staff";
+import { readToken, teacherCookie, appOrigin, GOOGLE_TOKEN_URL, getTeacherByEmail, touchTeacherLogin, logDeniedLogin } from "@/lib/staff";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +48,11 @@ export async function GET(req) {
     return fail("google");
   }
   const t = await getTeacherByEmail(claims.email);
-  if (!t || !t.active) return fail("not_teacher");
+  if (!t || !t.active) {
+    // Kept for the admin (Giáo viên → Đăng nhập bị từ chối).
+    await logDeniedLogin(claims.email, claims.name, t ? "off" : "none");
+    return fail("not_teacher");
+  }
   await touchTeacherLogin(t.id, claims.sub, claims.name);
   const res = NextResponse.redirect(`${origin}${state.next || "/teacher"}`);
   const c = teacherCookie(t.id);
