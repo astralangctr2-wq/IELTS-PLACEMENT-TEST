@@ -22,6 +22,7 @@ const NAV = {
     ] },
     { group: "Báo cáo", items: [
       { href: "/teacher/stats", label: "Thống kê", icon: "chart" },
+      { href: "/teacher/bang-diem", label: "Bảng điểm lớp", icon: "sheet" },
       { href: "/teacher/khao-sat", label: "Khảo sát học viên", icon: "chat" },
     ] },
     { group: "Quản lý", items: [
@@ -37,6 +38,7 @@ const NAV = {
     ] },
     { group: "Báo cáo", items: [
       { href: "/teacher/stats", label: "Thống kê lớp", icon: "chart" },
+      { href: "/teacher/bang-diem", label: "Bảng điểm lớp", icon: "sheet" },
     ] },
   ],
 };
@@ -47,6 +49,7 @@ const TITLES = [
   [/^\/teacher\/nhap-nhanh/, "Level & xuất phiếu", "Chấm & trả phiếu"],
   [/^\/teacher\/stats/, "Thống kê", "Báo cáo"],
   [/^\/teacher\/khao-sat/, "Khảo sát học viên", "Báo cáo"],
+  [/^\/teacher\/bang-diem/, "Bảng điểm lớp", "Báo cáo"],
   [/^\/teacher\/admin/, "Giáo viên", "Quản lý"],
   [/^\/teacher\/links/, "Link được giao", "Ca thi của tôi"],
   [/^\/teacher\/[^/]+$/, "Chấm bài", null],

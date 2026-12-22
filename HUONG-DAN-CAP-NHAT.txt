@@ -1,3 +1,47 @@
+CẬP NHẬT 22/12/2026 (bản gộp 5) — Mã đăng nhập GV · Bảng điểm lớp · (+ toàn bộ bản gộp 4)
+
+Bản này GỘP mọi gói trước (tam-dung-aptis-va-chua-writing.zip,
+cap-nhat-14-12-ban-gop.zip, -2, -3, cap-nhat-16-12-ban-gop-4.zip).
+Đã chép gói nào hay chưa thì cũng chỉ cần chép gói này.
+
+CÁCH CÀI
+1. Giải nén, chép thư mục app và lib đè lên thư mục web (chọn "Replace").
+2. GitHub Desktop: Commit → Push. Vercel tự deploy.
+3. Deploy ngoài giờ thi.
+Không cần sửa database (cột mới tự thêm). Dữ liệu cũ không đổi.
+
+MỚI — Mã đăng nhập cho GV (không cần Google)
+- Quản lý → Giáo viên → bấm "Cấp mã" ở dòng GV → mã hiện 1 lần
+  (dạng XXXX-XXXX-XX). Bấm "Copy tin nhắn gửi GV" rồi gửi Zalo cho GV.
+- Web chỉ lưu bản băm: admin không xem lại được mã. Quên mã → "Cấp mã mới"
+  (mã cũ hết hiệu lực, GV đang đăng nhập bằng mã cũ bị đăng xuất).
+- "Thu hồi mã": GV không dùng mã được nữa (Google vẫn dùng được nếu có).
+- GV vào trang đăng nhập → nhập Gmail + mã → Đăng nhập. Nút Google vẫn còn.
+- Sai mã 5 lần → khoá 15 phút. Lần sai được ghi ở "Đăng nhập bị từ chối".
+- File mới: app/api/teacher/code-login/route.js
+- File sửa: lib/staff.js, app/api/admin/teachers/route.js,
+  app/teacher/admin/TeacherAdmin.jsx, DeniedLogins.jsx, page.jsx,
+  app/teacher/login/page.jsx, app/globals.css
+
+MỚI — Bảng điểm lớp (IELTS / Fly Up)
+- Menu trái: Báo cáo → Bảng điểm lớp.
+- Chọn lớp → tick đợt thi (mặc định Mid-term + Final) → "Tạo bảng điểm".
+- Mỗi đợt: số câu đúng Listening/Reading (/40) + band L/R/W/S. Không có cột
+  trung bình. Band L/R quy đổi từ số câu đúng theo bảng IELTS.
+  Writing = band GV chấm, Speaking = điểm nhập trên phiếu.
+- Còn phiếu chưa xong → hiện danh sách + link mở phiếu. Sửa xong bấm
+  "Tải lại". Cần gấp → "Vẫn xuất Excel" (ô thiếu để trống, tô vàng).
+- HV thi giấy (không có bài trên web) → ô "không có dữ liệu", Excel để trống
+  tô vàng, GV điền tay.
+- HV gõ tên khác dấu (Le Duc Tai / Lê Đức Tài) được gộp chung 1 dòng.
+  Gõ tên khác hẳn → sửa tên trên phiếu trước rồi tạo lại bảng.
+- File mới: lib/classScores.js, lib/classScoresXlsx.js,
+  app/api/teacher/bang-diem/route.js, app/api/teacher/bang-diem/xlsx/route.js,
+  app/teacher/bang-diem/page.jsx, app/teacher/bang-diem/ClassScores.jsx
+- File sửa: app/teacher/StaffShell.jsx (thêm mục menu), app/globals.css
+
+==================== NỘI DUNG BẢN GỘP 4 (vẫn có trong gói này) ====================
+
 CẬP NHẬT 16/12/2026 (bản gộp 4) — Đăng nhập bị từ chối · Listening không tạm dừng · Thứ tự thi Aptis · Writing trên link chữa bài · Tạm dừng Aptis · Chấm Writing Aptis · Khung "Còn thiếu"
 
 Bản này GỘP cả 4 gói gửi trước đó (tam-dung-aptis-va-chua-writing.zip,

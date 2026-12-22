@@ -6,7 +6,7 @@ import { useState } from "react";
 // page but are not (or no longer) teachers. A real teacher who was
 // forgotten can be given access from here in one click.
 const when = (iso) => new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-const REASON = { none: "chưa được cấp quyền", off: "đã bị tắt quyền" };
+const REASON = { none: "chưa được cấp quyền", off: "đã bị tắt quyền", code: "GV có quyền nhưng nhập sai mã đăng nhập" };
 
 export default function DeniedLogins({ initial }) {
   const [rows, setRows] = useState(initial);
@@ -42,7 +42,7 @@ export default function DeniedLogins({ initial }) {
         <p className="mono muted" style={{ fontSize: 12, margin: 0 }}>ĐĂNG NHẬP BỊ TỪ CHỐI{rows.length ? ` · ${rows.length} email` : ""}</p>
         {rows.length > 0 && <button type="button" className="btn-ghost btn-xs" disabled={Boolean(busy)} onClick={() => remove(null)}>Xoá hết</button>}
       </div>
-      <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Gmail đã bấm “Đăng nhập bằng Google” ở trang giáo viên nhưng không có trong danh sách (hoặc đã bị tắt quyền) — 90 ngày gần nhất. Những người này không vào được web. Là GV thật bị quên thì bấm “Cấp quyền”.</p>
+      <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Lần đăng nhập ở trang giáo viên bị chặn (bằng Google hoặc Gmail + mã) — 90 ngày gần nhất: Gmail không có trong danh sách, đã bị tắt quyền, hoặc nhập sai mã. Những người này không vào được web. Là GV thật bị quên thì bấm “Cấp quyền”; GV quên mã thì cấp mã mới ở thẻ của GV.</p>
       {err && <p className="accent" style={{ margin: 0 }}>{err}</p>}
       {!rows.length ? <p className="muted" style={{ margin: 0 }}>Chưa có ai bị từ chối.</p> : (
         <div className="denied-list">
@@ -53,7 +53,7 @@ export default function DeniedLogins({ initial }) {
                 <div className="muted" style={{ fontSize: 12.5 }}>{REASON[r.reason] || REASON.none} · {r.count} lần · gần nhất {when(r.last_at)}{r.count > 1 ? ` · lần đầu ${when(r.first_at)}` : ""}</div>
               </div>
               <div className="row" style={{ gap: 6, width: "auto" }}>
-                <button type="button" className={r.reason === "off" ? "btn-ghost btn-xs" : "btn btn-xs"} disabled={Boolean(busy)} onClick={() => grant(r)}>{r.reason === "off" ? "Bật lại quyền" : "Cấp quyền"}</button>
+                {r.reason !== "code" && <button type="button" className={r.reason === "off" ? "btn-ghost btn-xs" : "btn btn-xs"} disabled={Boolean(busy)} onClick={() => grant(r)}>{r.reason === "off" ? "Bật lại quyền" : "Cấp quyền"}</button>}
                 <button type="button" className="btn-ghost btn-xs" disabled={Boolean(busy)} onClick={() => remove(r.email)}>Bỏ qua</button>
               </div>
             </div>
