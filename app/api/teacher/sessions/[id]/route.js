@@ -15,11 +15,13 @@ export async function PATCH(req, { params }) {
       if (!t || !t.active) return NextResponse.json({ error: "Không tìm thấy giáo viên." }, { status: 400 });
     }
     try {
-      await setSessionTeacher(params.id, body.teacherId ? String(body.teacherId) : null);
+      const move = typeof body.moveSubmissions === "boolean" ? body.moveSubmissions : undefined;
+      const r = await setSessionTeacher(params.id, body.teacherId ? String(body.teacherId) : null, { move });
+      if (r.needChoice) return NextResponse.json(r, { status: 409 });
+      return NextResponse.json(r);
     } catch (e) {
       return NextResponse.json({ error: e.message }, { status: 400 });
     }
-    return NextResponse.json({ ok: true });
   }
   if ("level" in body) {
     await setSessionLevel(params.id, body.level);

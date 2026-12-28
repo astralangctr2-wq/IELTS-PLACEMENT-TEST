@@ -39,7 +39,19 @@ export default function SessionList({ sessions, setSessions, bankName, isAptisBa
   const [gvEdit, setGvEdit] = useState(null); // { id, value }
   const [levelEdit, setLevelEdit] = useState(null); // { id, value }
   const saveTeacher = async (s, teacherId) => {
-    const res = await patch(s.id, { teacherId: teacherId || null });
+    let res = await patch(s.id, { teacherId: teacherId || null });
+    // The link already has submissions that belong to another teacher:
+    // ask whether they move to the new one too.
+    if (res.status === 409) {
+      const { count } = await res.json().catch(() => ({}));
+      const who = teacherId ? tName(teacherId) : "Hộp chờ phân bài";
+      const move = window.confirm(
+        `Link này đã có ${count} bài nộp đang thuộc GV khác.\n\n` +
+        `OK = chuyển cả ${count} bài sang ${who} (bài đã chấm, điểm Speaking và nhận xét giữ nguyên).\n` +
+        `Huỷ = chỉ bài nộp từ nay mới về ${who}; bài cũ ở lại GV cũ.`
+      );
+      res = await patch(s.id, { teacherId: teacherId || null, moveSubmissions: move });
+    }
     if (!res.ok) { alert((await res.json().catch(() => ({}))).error || "Không đổi được GV."); return; }
     setSessions((prev) => prev.map((x) => (x.id === s.id ? { ...x, teacher_id: teacherId || null } : x)));
     setGvEdit(null);
@@ -192,7 +204,7 @@ export default function SessionList({ sessions, setSessions, bankName, isAptisBa
                     </select>
                     <button className="btn btn-xs" onClick={() => saveTeacher(s, gvEdit.value)}>Lưu</button>
                     <button className="btn-ghost btn-xs" onClick={() => setGvEdit(null)}>Huỷ</button>
-                    {s.teacher_id && <span className="muted" style={{ fontSize: 12 }}>Bài đã nộp vẫn ở GV cũ, bài mới về GV mới.</span>}
+                    <span className="muted" style={{ fontSize: 12 }}>Nếu link đã có bài nộp, web sẽ hỏi có chuyển cả bài cũ sang GV mới không.</span>
                   </span>
                 ) : (
                   <button className={`meta-chip editable ${s.teacher_id ? "on" : "warn"}`} title="Giáo viên canh thi & chấm bài của link" onClick={() => setGvEdit({ id: s.id, value: s.teacher_id || "" })}>

@@ -1,4 +1,25 @@
-CẬP NHẬT 22/12/2026 (bản gộp 5) — Mã đăng nhập GV · Bảng điểm lớp · (+ toàn bộ bản gộp 4)
+CẬP NHẬT 24/12/2026 (bản gộp 6) — Đổi GV của link: chuyển luôn bài đã nộp · (+ toàn bộ bản gộp 5)
+
+Bản này GỘP mọi gói trước. Chỉ cần chép gói này.
+
+CÁCH CÀI
+1. Giải nén, chép thư mục app và lib đè lên thư mục web (chọn "Replace").
+2. GitHub Desktop: Commit → Push. Vercel tự deploy. Deploy ngoài giờ thi.
+Không cần sửa database. Dữ liệu cũ không đổi.
+
+MỚI — Đổi GV của link
+- Link thi → bấm "GV …✎" → chọn GV → Lưu.
+- Nếu link đã có bài nộp đang thuộc GV khác, web hỏi:
+  OK   = chuyển cả các bài đó sang GV mới (điểm, Speaking, nhận xét giữ nguyên).
+  Huỷ  = như cũ: bài cũ ở GV cũ, chỉ bài nộp từ nay về GV mới.
+- Sửa các link đã bị lỗi (GV thấy link mà không thấy bài): mở link đó, chọn
+  lại đúng GV đang giao → Lưu → bấm OK.
+- File sửa: lib/testSessions.js, app/api/teacher/sessions/[id]/route.js,
+  app/teacher/sessions/SessionList.jsx
+
+==================== NỘI DUNG BẢN GỘP 5 (vẫn có trong gói này) ====================
+
+CẬP NHẬT 22/12/2026 (bản gộp 5)
 
 Bản này GỘP mọi gói trước (tam-dung-aptis-va-chua-writing.zip,
 cap-nhat-14-12-ban-gop.zip, -2, -3, cap-nhat-16-12-ban-gop-4.zip).
