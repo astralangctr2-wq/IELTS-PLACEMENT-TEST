@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getStaff } from "@/lib/staff";
 import { getSession } from "@/lib/testSessions";
 import { listDrafts } from "@/lib/drafts";
+import { isIeltsExam, liveRows } from "@/lib/liveTest";
 import { pausesOfKey, pauseKeyOf, pauseWarnOf, sessionPausable } from "@/lib/pauses";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,10 @@ export async function GET(req) {
   }
   const rows = await listDrafts(session ? `s:${session}` : "");
   if (!s) return NextResponse.json({ rows });
+  // IELTS exam: progress per part and the teacher's controls.
+  if (await isIeltsExam(s).catch(() => false)) {
+    return NextResponse.json({ kind: "ielts", rows: await liveRows(s), warnMin: pauseWarnOf(s), now: new Date().toISOString() });
+  }
   const pausable = await sessionPausable(s).catch(() => false);
   const pauses = pausable ? await pausesOfKey(`s:${s.id}`).catch(() => ({})) : {};
   return NextResponse.json({

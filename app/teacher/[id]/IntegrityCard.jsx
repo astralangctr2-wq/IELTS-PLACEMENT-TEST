@@ -8,6 +8,11 @@ const TYPE = {
   resume: "Mở lại bài làm dở (tự lưu) — máy tắt / tải lại trang",
   pause: "⏸ Giáo viên tạm dừng bài",
   unpause: "▶ Làm tiếp sau tạm dừng",
+  part_submit: "Nộp phần này",
+  part_timeup: "Hết giờ — web tự nộp phần này",
+  part_reopen: "Giáo viên mở lại phần này",
+  restart: "⚠ Bỏ bài làm dở, làm lại từ đầu",
+  collected: "Giáo viên thu bài",
 };
 const SKILL = { grammar: "Ngữ pháp", reading: "Reading", listening: "Listening", writing: "Writing" };
 

@@ -1,3 +1,57 @@
+CẬP NHẬT 29/12/2026 (bản gộp 8) — Nộp từng phần · Điều khiển ở "Đang làm" (IELTS / Fly Up) · (+ toàn bộ bản gộp 7)
+
+Bản này GỘP mọi gói trước. Chỉ cần chép gói này.
+
+CÁCH CÀI
+1. Giải nén, chép thư mục app và lib đè lên thư mục web (chọn "Replace").
+2. GitHub Desktop: Commit → Push. Deploy NGOÀI GIỜ THI, không có ai đang làm dở.
+Không cần sửa database (cột mới tự thêm). Bài đã nộp không đổi.
+APTIS và LUYỆN TẬP: không đổi.
+
+HỌC VIÊN (IELTS / Fly Up, chế độ thi)
+- Làm lần lượt. "Nộp phần Reading" → xác nhận → khoá, lưu lên hệ thống.
+- Trước Listening có màn hình "Sẵn sàng nghe" (chưa thấy đề, có Thử âm thanh).
+- Hết giờ: web tự nộp phần đó. Mất mạng: giữ trên máy, tự gửi lại.
+- Mở lại sau khi tắt máy: vào đúng phần đang làm, không vào lại phần đã nộp.
+
+GIÁO VIÊN — "Đang làm"
+- Tiến độ từng phần, báo đỏ khi máy học viên mất kết nối.
+- Tạm dừng: dừng ngay ở Reading, Writing, màn hình chờ nghe.
+- Đang nghe: "Dừng sau khi nghe xong" = hết TẤT CẢ file → 30 giây xem lại →
+  tự nộp Listening → dừng. Giờ Writing chỉ tính khi được làm tiếp.
+- Mở lại Reading / Ngữ pháp (nhập số phút); đồng hồ phần đang làm đứng lại.
+- Thu bài: máy còn mạng thì tự nộp; máy mất kết nối thì nộp bản lưu gần nhất.
+- Các việc này được ghi vào "Dòng thời gian" của mục Giám sát làm bài.
+
+File mới: lib/liveTest.js, lib/submitTest.js, app/api/exam-live/route.js,
+  app/api/teacher/live/route.js, app/teacher/LiveIelts.jsx, app/test/usePartFlow.js
+
+==================== NỘI DUNG BẢN GỘP 7 (vẫn có trong gói này) ====================
+
+CẬP NHẬT 29/12/2026 (bản gộp 7) — Listening tự phát như thi thật · (+ toàn bộ bản gộp 6)
+
+Bản này GỘP mọi gói trước. Chỉ cần chép gói này.
+
+CÁCH CÀI
+1. Giải nén, chép thư mục app và lib đè lên thư mục web (chọn "Replace").
+2. GitHub Desktop: Commit → Push. Deploy NGOÀI GIỜ THI.
+Không cần sửa database. Dữ liệu cũ không đổi.
+
+MỚI — Listening ở chế độ thi (IELTS / Fly Up)
+- Vào Listening → đếm 5 giây → audio tự phát → hết 1 phần nghỉ 30 giây →
+  tự phát phần tiếp theo, đến hết. Không có nút phát / dừng / tua.
+- Quay lại xem Reading: audio vẫn chạy.
+- Bấm sang Writing / nộp bài khi audio chưa hết: web hỏi lại.
+- Mất điện / tải lại trang: "Tiếp tục bài làm" → đếm 5 giây → phát tiếp đúng
+  chỗ đang nghe.
+- Link đặt nghe 2 lần: phát lần 1 → 5 giây → phát lần 2 → nghỉ 30 giây.
+- Luyện tập và Aptis: không đổi.
+- File mới: app/test/useAutoListening.js
+- File sửa: app/test/TestRunner.jsx, app/globals.css,
+  app/teacher/sessions/SessionManager.jsx
+
+==================== NỘI DUNG BẢN GỘP 6 (vẫn có trong gói này) ====================
+
 CẬP NHẬT 24/12/2026 (bản gộp 6) — Đổi GV của link: chuyển luôn bài đã nộp · (+ toàn bộ bản gộp 5)
 
 Bản này GỘP mọi gói trước. Chỉ cần chép gói này.

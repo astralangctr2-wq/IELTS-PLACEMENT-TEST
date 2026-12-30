@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import LiveIelts from "./LiveIelts";
 
 // "👀 Đang làm" panel of one link: students who started and have not
 // submitted yet (autosave rows), refreshed every 10 seconds. On Aptis exam
@@ -30,7 +31,7 @@ export default function LiveTakers({ sessionId, showDate = false }) {
       const j = await res.json();
       if (!res.ok) throw new Error(j.error);
       if (j.now) skew.current = Date.parse(j.now) - Date.now();
-      setData({ rows: j.rows || [], pausable: Boolean(j.pausable), warnMin: j.warnMin || null });
+      setData({ kind: j.kind || null, rows: j.rows || [], pausable: Boolean(j.pausable), warnMin: j.warnMin || null });
     } catch { setData((d) => (d && d !== "error" ? d : "error")); }
   }, [sessionId]);
 
@@ -60,6 +61,7 @@ export default function LiveTakers({ sessionId, showDate = false }) {
   if (data === null) return <div className="sess-drafts"><span className="muted">Đang tải…</span></div>;
   if (data === "error") return <div className="sess-drafts"><span className="accent">Không tải được.</span></div>;
   const { rows, pausable, warnMin } = data;
+  if (data.kind === "ielts") return <LiveIelts sessionId={sessionId} rows={rows} warnMin={warnMin} skew={skew.current} reload={load} showDate={showDate} />;
   if (!rows.length) return <div className="sess-drafts"><span className="muted">Không có ai đang làm dở (bài đã nộp không hiện ở đây).</span></div>;
 
   const now = Date.now() + skew.current;

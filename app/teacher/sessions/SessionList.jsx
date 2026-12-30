@@ -121,7 +121,7 @@ export default function SessionList({ sessions, setSessions, bankName, isAptisBa
     setSessions((prev) => prev.map((x) => (x.id === s.id ? { ...x, time_limits: d.timeLimits } : x)));
     setTimeEdit(null);
   };
-  const pausableLink = (s) => isAptisBank(s.content_bank_id) && s.time_limits?.mode !== "practice" && (s.skills || []).some((k) => k === "reading" || k === "writing");
+  const pausableLink = (s) => s.time_limits?.mode !== "practice" && (s.skills || []).some((k) => k === "reading" || k === "writing");
   const toggleSurvey = async (s) => {
     const on = !(s.time_limits?.survey === true);
     await patch(s.id, { survey: on });

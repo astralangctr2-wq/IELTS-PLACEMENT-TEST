@@ -11,6 +11,8 @@ import PracticeAudioPlayer from "./PracticeAudioPlayer";
 import PracticeReview from "./PracticeReview";
 import SurveyForm from "./SurveyForm";
 import { useExamIntegrity } from "./ExamIntegrity";
+import { useLiveControl, usePartSave, playTestSound } from "./usePartFlow";
+import { useAutoListening, LEAD_SEC, GAP_SEC } from "./useAutoListening";
 import { normalizeClassName } from "@/lib/classNames";
 
 const ALL_SKILLS = ["grammar", "reading", "listening", "writing"];
@@ -1025,6 +1027,26 @@ function formatClock(ms) {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+const newAttempt = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const LISTEN_STATE = { playing: "🔊 Đang phát", next: "⏳ Sắp phát", waiting: "Chưa phát", played: "✓ Đã phát xong", ask: "⏳ Chờ bật audio", error: "⚠ Lỗi audio" };
+
+// Always in view during Listening: what the recording is doing now.
+function ListenBar({ listen, title, pinned, reviewLeft }) {
+  const again = listen.maxPlays > 1 ? ` (lần ${listen.play}/${listen.maxPlays})` : "";
+  return (
+    <div className={`listen-bar ${listen.phase} ${pinned ? "pinned" : ""}`} role="status">
+      {listen.phase === "lead" && <span>⏳ Audio <b>{title}</b>{again} tự phát sau <b>{listen.secondsLeft}</b> giây</span>}
+      {listen.phase === "gap" && <span>⏳ Nghỉ giữa phần — <b>{title}</b> tự phát sau <b>{listen.secondsLeft}</b> giây</span>}
+      {listen.phase === "play" && <span>🔊 Đang phát <b>{title}</b>{again}</span>}
+      {listen.phase === "done" && (reviewLeft !== null
+        ? <span>✓ Audio đã kết thúc — kiểm tra lại câu trả lời, phần Listening tự nộp sau <b>{reviewLeft}</b> giây</span>
+        : <span>✓ Audio đã kết thúc — kiểm tra lại câu trả lời rồi bấm nút ở cuối trang.</span>)}
+      {listen.phase === "ask" && <><span>Trình duyệt chặn âm thanh tự động.</span><button type="button" className="btn btn-sm" onClick={listen.retry}>▶ Bấm để nghe</button></>}
+      {listen.phase === "error" && <><span>⚠ Không tải được audio <b>{title}</b> — báo giáo viên.</span><button type="button" className="btn btn-sm" onClick={listen.retry}>Thử lại</button></>}
+    </div>
+  );
+}
+
 export default function TestRunner({ config }) {
   const SECTION_STEPS = ALL_SKILLS.filter((s) => config.skills.includes(s));
   const [content, setContent] = useState(null);
@@ -1039,8 +1061,6 @@ export default function TestRunner({ config }) {
   // Keyed by task index (0 = Task 1, 1 = Task 2, ...) since writing can
   // now hold more than one task, each with its own answer box.
   const [writingAnswers, setWritingAnswers] = useState({});
-  const [playCounts, setPlayCounts] = useState({});
-  const [speakingIdx, setSpeakingIdx] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [submittedId, setSubmittedId] = useState("");
@@ -1049,6 +1069,21 @@ export default function TestRunner({ config }) {
   // Everything else — and all of exam mode — runs the same code as before.
   const practice = config.mode === "practice";
   const [review, setReview] = useState(null);
+  // Exam mode: recordings start by themselves, one after the other.
+  const listen = useAutoListening({ sections: content?.listening?.sections, plays: config.listeningPlays, enabled: !practice });
+  // Exam mode: parts are done one by one. Submitting a part locks it —
+  // no going back — and Listening opens only from the "Sẵn sàng nghe"
+  // screen, so nobody reads its questions while Reading is still running.
+  const [locked, setLocked] = useState({}); // { reading: { at, left, auto } }
+  const [listenOpen, setListenOpen] = useState(false);
+  const [reopened, setReopened] = useState(null); // { skill, back, since } — a part the teacher opened again
+  const [confirmPart, setConfirmPart] = useState(null); // skill waiting for the "Nộp phần" confirmation
+  const [pauseSince, setPauseSince] = useState(null); // teacher pause, ms
+  const [reviewUntil, setReviewUntil] = useState(null); // end of the 30 s check before a held pause
+  const attemptRef = useRef(null);
+  const restartNote = useRef(null); // name|class of an unfinished test the student chose to drop
+  const doneReopen = useRef(null);
+  const liveState = stage === "listening" && !practice ? (listenOpen ? "listening" : "ready") : SECTION_STEPS.includes(stage) ? stage : "";
   // Phrases the student highlighted, per zone — sent with the submission.
   const [highlights, setHighlights] = useState({});
   const reportHl = useCallback((key, label, items) => setHighlights((p) => ({ ...p, [key]: { label, items } })), []);
@@ -1057,7 +1092,7 @@ export default function TestRunner({ config }) {
   const [studentClass, setStudentClass] = useState(config.className || "");
   const classKey = normalizeClassName(config.className || studentClass);
   // Exam mode only: fullscreen + leave/paste log (see ExamIntegrity.jsx).
-  const integrity = useExamIntegrity({ enabled: !practice, active: SECTION_STEPS.includes(stage), section: stage });
+  const integrity = useExamIntegrity({ enabled: !practice, active: SECTION_STEPS.includes(stage) && pauseSince === null, section: stage });
 
   // deadline timestamps (ms epoch) for timed stages, set the first time
   // the student enters that stage. null = not started / not timed.
@@ -1071,14 +1106,19 @@ export default function TestRunner({ config }) {
   // and, every 20 s, on the server — a power cut / closed tab / other
   // computer can continue the test where it stopped.
   const draftKey = config.sessionId ? `s:${config.sessionId}` : config.assignmentId ? `a:${config.assignmentId}` : `b:${config.contentBankId || "default"}`;
+  const getSnapshot = () => ({ v: 1, kind: "ielts", stage, furthestIndex, name, targetBand, studentClass, gAns, rAns, lAns, writingAnswers, listen: { ...listen.snapshot(), total: listen.total }, deadlines, expired, limits: config.timeLimits, highlights, integrity: integrity.snapshot(), ...(practice ? {} : { locked, listenOpen, reopened, pauseSince, attempt: attemptRef.current, progress: progressOf(), doneReopen: doneReopen.current }) });
   const draft = useDraft({
     key: draftKey,
     active: SECTION_STEPS.includes(stage) && !submittedRef.current,
     name,
     classKey,
-    getSnapshot: () => ({ v: 1, kind: "ielts", stage, furthestIndex, name, targetBand, studentClass, gAns, rAns, lAns, writingAnswers, playCounts, deadlines, expired, limits: config.timeLimits, highlights, integrity: integrity.snapshot() }),
-    deps: [stage, furthestIndex, gAns, rAns, lAns, writingAnswers, playCounts, deadlines, expired, highlights],
+    getSnapshot,
+    deps: [stage, furthestIndex, gAns, rAns, lAns, writingAnswers, listen.saveMark, deadlines, expired, highlights, locked, listenOpen, reopened, pauseSince],
   });
+  const lockMark = Object.keys(locked).map((k) => `${k}${locked[k].at}`).join("|");
+  const partSaved = usePartSave({ mark: `${lockMark}/${listenOpen}/${reopened?.since || 0}`, active: !practice && Boolean(liveState) && !submittedRef.current, draftKey, name, classKey, getSnapshot });
+  const lastSkill = SECTION_STEPS[SECTION_STEPS.length - 1];
+  const live = useLiveControl({ enabled: !practice && Boolean(config.sessionId) && !submittedRef.current, draftKey, name, classKey, state: liveState, later: lastSkill !== "listening", attempt: attemptRef.current });
   const [pendingDraft, setPendingDraft] = useState(null); // { draft, fromServer }
   const dismissedDrafts = useRef(new Set());
   const usableDraft = (d) => d && d.kind === "ielts" && SECTION_STEPS.includes(d.stage) && !dismissedDrafts.current.has(d.savedAt);
@@ -1109,19 +1149,37 @@ export default function TestRunner({ config }) {
     setRAns(d.rAns || {});
     setLAns(d.lAns || {});
     setWritingAnswers(d.writingAnswers || {});
-    setPlayCounts(d.playCounts || {});
+    listen.restore(d.listen);
+    listen.unlock();
     setHighlights(d.highlights || {});
     setExpired(d.expired || {});
     for (const [k, v] of Object.entries(d.expired || {})) if (v) autoActionDone.current[k] = true;
     setDeadlines(rebaseDeadlines(d.deadlines, d.limits, config.timeLimits));
     setFurthestIndex(Number(d.furthestIndex) || 0);
     integrity.restore(d.integrity);
-    integrity.start();
+    if (!practice) {
+      attemptRef.current = d.attempt || newAttempt();
+      doneReopen.current = d.doneReopen || null;
+      // Saved before parts existed: everything before the current one counts as submitted.
+      const at = SECTION_STEPS.indexOf(d.stage);
+      setLocked(d.locked || Object.fromEntries(SECTION_STEPS.slice(0, at).map((k) => [k, { at: d.savedAt, left: 0 }])));
+      const started = d.listen && !["idle", "done"].includes(d.listen.phase);
+      setListenOpen(typeof d.listenOpen === "boolean" ? d.listenOpen : Boolean(d.listen && d.listen.phase !== "idle"));
+      setReopened(d.reopened || null);
+      if (started) listen.begin();
+      const ps = Number(d.pauseSince) || null;
+      setPauseSince(ps);
+      if (ps) live.assume({ paused: true });
+      else integrity.start();
+    }
     setPendingDraft(null);
     setStage(d.stage);
   };
   const discardDraft = () => {
-    if (pendingDraft?.draft) dismissedDrafts.current.add(pendingDraft.draft.savedAt);
+    if (pendingDraft?.draft) {
+      dismissedDrafts.current.add(pendingDraft.draft.savedAt);
+      restartNote.current = `${(pendingDraft.draft.name || "").trim().toLowerCase()}|${normalizeClassName(config.className || pendingDraft.draft.studentClass)}`;
+    }
     setPendingDraft(null);
   };
 
@@ -1179,6 +1237,7 @@ export default function TestRunner({ config }) {
     if (idx >= 0 && config.timeLimits[next] && !deadlines[next]) {
       setDeadlines((prev) => ({ ...prev, [next]: Date.now() + config.timeLimits[next] * 60 * 1000 }));
     }
+    setNow(Date.now());
     setStage(next);
   };
 
@@ -1196,97 +1255,118 @@ export default function TestRunner({ config }) {
     return () => clearInterval(t);
   }, []);
 
+  // While paused every clock reads the moment the pause began.
+  const clockNow = pauseSince !== null ? Math.min(now, pauseSince) : now;
   useEffect(() => {
     // Nothing runs out once the test is submitted (this used to submit a
-    // second copy when Writing time ended after an early submission).
-    if (stage === "done" || submittedRef.current) return;
-    for (const s of ["grammar", "reading", "writing"]) {
-      const dl = deadlines[s];
-      if (!dl || expired[s]) continue;
-      if (now >= dl && !autoActionDone.current[s]) {
-        autoActionDone.current[s] = true;
-        setExpired((prev) => ({ ...prev, [s]: true }));
-        if (s === "writing") {
-          submit();
-        } else if (stage === s) {
-          const idx = SECTION_STEPS.indexOf(s);
-          const nextStage = SECTION_STEPS[idx + 1];
-          if (nextStage) goStage(nextStage);
-          else submit(); // last section ran out of time and there is no Writing
-        }
-      }
-    }
+    // second copy when Writing time ended after an early submission), nor
+    // while the teacher has paused the test. Only the part on screen counts.
+    if (stage === "done" || submittedRef.current || pauseSince !== null || !content) return;
+    const dl = ["grammar", "reading", "writing"].includes(stage) ? deadlines[stage] : null;
+    if (!dl || now < dl || autoActionDone.current[stage]) return;
+    autoActionDone.current[stage] = true;
+    submitPart(stage, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now]);
 
-  const audioRefs = useRef({});
-
-  const stopSpeaking = () => {
-    if (typeof window !== "undefined" && window.speechSynthesis) {
-      try {
-        window.speechSynthesis.pause();
-        window.speechSynthesis.cancel();
-      } catch (e) {}
-    }
-    Object.values(audioRefs.current).forEach((a) => {
-      try { a.pause(); } catch (e) {}
-    });
-    setSpeakingIdx(null);
-    if (stopSpeakingRef.current) clearTimeout(stopSpeakingRef.current);
-    let attempts = 0;
-    const retry = () => {
-      attempts += 1;
-      try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
-      if (attempts < 4) stopSpeakingRef.current = setTimeout(retry, 150);
-    };
-    stopSpeakingRef.current = setTimeout(retry, 150);
-  };
-  const stopSpeakingRef = useRef(null);
-
+  // Recordings start from the "Sẵn sàng nghe" screen (5 s later).
   useEffect(() => {
-    if (stage !== "listening") stopSpeaking();
-  }, [stage]);
+    if (stage === "listening" && !practice && listenOpen && content?.listening) listen.begin();
+    else if (stage === "done") listen.finish();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage, content, listenOpen]);
 
-  useEffect(() => {
-    return () => {
-      if (typeof window !== "undefined" && window.speechSynthesis) window.speechSynthesis.cancel();
-      Object.values(audioRefs.current).forEach((a) => { try { a.pause(); } catch (e) {} });
-    };
-  }, []);
-
-  // Plays a listening section's real audio file (sec.audioUrl) when
-  // available, otherwise falls back to browser voice-synthesis reading
-  // sec.script. Either way, playback is capped at config.listeningPlays
-  // and no seek controls are exposed (custom buttons only), so students
-  // can't rewind/scrub past what they've already heard.
-  const playListening = (idx, sec) => {
-    const count = playCounts[idx] || 0;
-    if (count >= config.listeningPlays) return;
-    stopSpeaking();
-
-    if (sec.audioUrl) {
-      let audio = audioRefs.current[idx];
-      if (!audio) {
-        audio = new Audio(sec.audioUrl);
-        audio.preload = "auto";
-        audioRefs.current[idx] = audio;
-      }
-      audio.onended = () => setSpeakingIdx(null);
-      audio.onerror = () => setSpeakingIdx(null);
-      audio.currentTime = 0;
-      audio.play().then(() => setSpeakingIdx(idx)).catch(() => setSpeakingIdx(null));
-    } else if (sec.script && typeof window !== "undefined" && window.speechSynthesis) {
-      const utter = new SpeechSynthesisUtterance(sec.script);
-      utter.lang = "en-US";
-      utter.rate = 0.95;
-      utter.onstart = () => setSpeakingIdx(idx);
-      utter.onend = () => setSpeakingIdx(null);
-      window.speechSynthesis.speak(utter);
-    } else {
+  // Submit one part and lock it. The last part submits the whole test.
+  const submitPart = (skill, auto = false) => {
+    setConfirmPart(null);
+    setReviewUntil(null);
+    if (skill === "listening") listen.finish();
+    const at = Date.now();
+    const left = deadlines[skill] ? Math.max(0, deadlines[skill] - at) : 0;
+    integrity.note(auto && skill !== "listening" ? "part_timeup" : "part_submit");
+    if (isLastStep(skill) && !(reopened?.skill === skill)) {
+      if (auto && skill === "writing") setExpired((p) => ({ ...p, writing: true }));
+      submit();
       return;
     }
-    setPlayCounts((p) => ({ ...p, [idx]: count + 1 }));
+    setLocked((p) => ({ ...p, [skill]: { at, left, ...(auto && skill !== "listening" ? { auto: true } : {}) } }));
+    setDeadlines((p) => ({ ...p, [skill]: null }));
+    if (reopened?.skill === skill) {
+      // Back to the part the student was called away from; its clock did
+      // not run in the meantime.
+      const { back, since } = reopened;
+      setDeadlines((p) => (p[back] ? { ...p, [back]: p[back] + (at - since) } : p));
+      setReopened(null);
+      setNow(at);
+      setStage(back);
+      return;
+    }
+    if (skill === "listening" && live.hold) {
+      // The teacher asked to stop after Listening: pause before Writing
+      // shows; its clock starts when the student is let in.
+      live.assume({ hold: false, paused: true });
+      integrity.note("pause");
+      setPauseSince(at);
+    }
+    setNow(at);
+    goStage(nextAfter(skill));
   };
+  const askPart = (skill) => setConfirmPart(skill);
+
+  // ---- Teacher controls
+  useEffect(() => {
+    if (!live.paused || pauseSince !== null || !liveState || liveState === "listening" || submittedRef.current) return;
+    setConfirmPart(null);
+    integrity.note("pause");
+    setPauseSince(Date.now());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live.paused, liveState, pauseSince]);
+  const continueAfterPause = () => {
+    if (pauseSince === null || live.paused) return;
+    const ms = Math.max(0, Date.now() - pauseSince);
+    setDeadlines((p) => (p[stage] ? { ...p, [stage]: p[stage] + ms } : p));
+    setNow(Date.now());
+    setPauseSince(null);
+    integrity.note("unpause", { ms });
+    integrity.start();
+  };
+  // Held pause: 30 seconds to check the answers, then Listening is submitted.
+  const holdEnding = live.hold && liveState === "listening" && listen.phase === "done";
+  useEffect(() => { setNow(Date.now()); setReviewUntil(holdEnding ? Date.now() + 30000 : null); }, [holdEnding]);
+  useEffect(() => {
+    if (reviewUntil && now >= reviewUntil && liveState === "listening") submitPart("listening", true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now, reviewUntil]);
+  // A submitted part opened again by the teacher.
+  useEffect(() => {
+    const o = live.reopen;
+    if (!o || !liveState || liveState === "listening" || pauseSince !== null) return;
+    if (doneReopen.current !== o.id && locked[o.skill] && !reopened) {
+      doneReopen.current = o.id;
+      const at = Date.now();
+      setConfirmPart(null);
+      setLocked((p) => { const n = { ...p }; delete n[o.skill]; return n; });
+      setExpired((p) => ({ ...p, [o.skill]: false }));
+      autoActionDone.current[o.skill] = false;
+      setDeadlines((p) => ({ ...p, [o.skill]: config.timeLimits[o.skill] ? at + o.minutes * 60000 : null }));
+      setReopened({ skill: o.skill, back: stage, since: at });
+      integrity.note("part_reopen");
+      setNow(at);
+      setStage(o.skill);
+    }
+    live.acknowledge(o.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live.reopen?.id, liveState, pauseSince]);
+  // The teacher collected the test: hand in what is here.
+  const [collected, setCollected] = useState(false);
+  useEffect(() => {
+    if (!live.collect || !liveState || collected || submittedRef.current) return;
+    setCollected(true);
+    listen.finish();
+    integrity.note("collected");
+    submit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live.collect, liveState]);
 
   const wordsOf = (text) => (text || "").trim().length === 0 ? 0 : text.trim().split(/\s+/).length;
   const writingTasks = content?.writing?.tasks || [];
@@ -1304,6 +1384,18 @@ export default function TestRunner({ config }) {
   };
   const answeredCount = (answers, qs) => qs.reduce((n, q) => n + answeredSlots(q, answers[q.id]), 0);
   const totalSlots = (qs) => qs.reduce((n, q) => n + questionWeight(q), 0);
+
+  // Only include stages the content bank actually has data for.
+  const activeSteps = SECTION_STEPS.filter((s) => content?.[s]);
+  function isLastStep(s) { return activeSteps[activeSteps.length - 1] === s; }
+  function nextAfter(s) { return activeSteps[activeSteps.indexOf(s) + 1] || activeSteps[activeSteps.length - 1] || s; }
+  // [answered, total] of a part; Writing: [words].
+  function partCount(s) {
+    if (s === "writing") return [writingWordCount];
+    const qs = s === "grammar" ? content.grammar || [] : flattenSectionQuestions(content[s]?.sections);
+    return [answeredCount(s === "grammar" ? gAns : s === "reading" ? rAns : lAns, qs), totalSlots(qs)];
+  }
+  function progressOf() { return Object.fromEntries(activeSteps.map((s) => [s, partCount(s)])); }
 
   // Combine every task's answer into the single writing_text column the
   // backend stores. A lone task is sent as-is (matches older single-task
@@ -1360,32 +1452,60 @@ export default function TestRunner({ config }) {
     return <div className="wrap"><div className="card"><p className="muted">Đang tải đề thi…</p></div></div>;
   }
 
-  // Only include stages the content bank actually has data for — a bank
-  // can cover just one or two skills (e.g. a grammar-only practice quiz),
-  // so this guards against a session accidentally requesting a skill
-  // that skips silently instead of crashing.
-  const activeSteps = SECTION_STEPS.filter((s) => content[s]);
-
   const readingFlat = flattenSectionQuestions(content.reading?.sections);
   const listeningFlat = flattenSectionQuestions(content.listening?.sections);
 
   // The last section gets the submit button (a test without Writing used
   // to have no way to submit).
-  const isLastStep = (s) => activeSteps[activeSteps.length - 1] === s;
-  const submitBtn = (before) => (
+  const submitBtn = (skill) => (
     <span style={{ textAlign: "right" }}>
-      <button className="btn" disabled={submitting} onClick={() => { before?.(); submit(); }}>{submitting ? "Đang nộp bài…" : "Nộp bài →"}</button>
+      <button className="btn" disabled={submitting} onClick={() => (practice ? submit() : askPart(skill))}>{submitting ? "Đang nộp bài…" : "Nộp bài →"}</button>
       {submitError && <span className="accent" style={{ display: "block", fontSize: 13, marginTop: 6 }}>⚠ {submitError}</span>}
     </span>
   );
-  const nextAfter = (s) => {
-    const idx = activeSteps.indexOf(s);
-    return activeSteps[idx + 1] || activeSteps[activeSteps.length - 1] || s;
-  };
+  const nextBtn = (skill) => practice
+    ? <button className="btn" onClick={() => goStage(nextAfter(skill))}>Tiếp theo →</button>
+    : <button className="btn" onClick={() => askPart(skill)}>{reopened?.skill === skill ? `Nộp lại phần ${SKILL_TITLES[skill]} →` : `Nộp phần ${SKILL_TITLES[skill]} →`}</button>;
 
   return (
-    <div className={["reading", "writing"].includes(stage) ? "wrap-reading" : "wrap"} style={screenZoom.style} spellCheck={false}>
+    <div className={`${["reading", "writing"].includes(stage) ? "wrap-reading" : "wrap"} ${pauseSince !== null && SECTION_STEPS.includes(stage) ? "runner-paused" : ""}`} style={screenZoom.style} spellCheck={false}>
       {integrity.overlay}
+      {confirmPart && confirmPart === stage && (
+        <div className="integrity-modal" role="dialog" aria-modal="true">
+          <div className="integrity-modal-card neutral">
+            <p className="integrity-modal-title" style={{ color: "var(--primary)" }}>{isLastStep(stage) && !reopened ? "Nộp bài?" : `Nộp phần ${SKILL_TITLES[stage]}?`}</p>
+            {stage === "listening" && listen.running && <p className="accent"><b>Audio chưa phát hết.</b> Nộp bây giờ thì audio dừng hẳn, không nghe lại được.</p>}
+            {stage !== "writing" && partCount(stage)[0] < partCount(stage)[1] && <p>Còn <b>{partCount(stage)[1] - partCount(stage)[0]} câu</b> chưa trả lời.</p>}
+            {stage === "writing" && <p>Bạn đã viết <b>{writingWordCount} từ</b>.</p>}
+            {deadlines[stage] && config.timeLimits[stage] ? <p>Thời gian còn lại: <b>{formatClock(deadlines[stage] - clockNow)}</b>{isLastStep(stage) ? "." : " — không cộng sang phần sau."}</p> : null}
+            <p>{isLastStep(stage) && !reopened ? "Nộp rồi thì không sửa được nữa." : "Nộp rồi thì không quay lại phần này được."}</p>
+            <div className="row" style={{ gap: 10, justifyContent: "flex-end" }}>
+              <button type="button" className="btn-ghost" onClick={() => setConfirmPart(null)}>Làm tiếp</button>
+              <button type="button" className="btn" disabled={submitting} onClick={() => submitPart(stage)}>{isLastStep(stage) && !reopened ? "Nộp bài" : `Nộp phần ${SKILL_TITLES[stage]}`}</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {pauseSince !== null && SECTION_STEPS.includes(stage) && (
+        <div className="pause-screen" role="alertdialog" aria-modal="true" aria-live="polite">
+          <div className="pause-card">
+            <div className="pause-icon" aria-hidden="true">{live.paused ? "⏸" : "▶"}</div>
+            {live.paused ? (
+              <>
+                <h2>Bài thi đang tạm dừng</h2>
+                <p>Giáo viên gọi đi test Speaking.</p>
+                <p className="muted" style={{ fontSize: 14 }}>Bài làm đã được lưu, đồng hồ đang đứng lại. Đừng tắt máy — khi giáo viên cho phép, bạn quay lại đây để làm tiếp.</p>
+              </>
+            ) : (
+              <>
+                <h2>Giáo viên đã cho làm tiếp</h2>
+                <p>Bấm nút dưới để {liveState === "ready" ? "quay lại màn hình chờ Listening" : `vào phần ${SKILL_TITLES[stage]} — đồng hồ chạy từ lúc bạn bấm`}.</p>
+                <button type="button" className="btn" onClick={continueAfterPause} autoFocus>Làm tiếp bài thi →</button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
       <div className="topbar">
         <div>
           <p className="serif" style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>{config.name || "Bài kiểm tra IELTS"}</p>
@@ -1396,7 +1516,21 @@ export default function TestRunner({ config }) {
         <BrandBar />
       </div>
 
-      {SECTION_STEPS.includes(stage) && (
+      {!practice && SECTION_STEPS.includes(stage) && (
+        <div className="part-steps">
+          {activeSteps.map((s, i) => (
+            <span key={s} className={`part-step ${s === stage ? "current" : locked[s] ? "done" : ""}`} aria-current={s === stage ? "step" : undefined}>
+              {locked[s] ? "✓" : `${i + 1}.`} {SKILL_TITLES[s]}{locked[s] ? " đã nộp" : ""}
+            </span>
+          ))}
+          {partSaved === "waiting"
+            ? <span className="autosave-note accent">⚠ Chưa gửi được lên hệ thống — bài vẫn giữ trên máy, web đang tự gửi lại.</span>
+            : draft.savedAt && <span className="autosave-note" title="Bài làm được lưu tự động — mất điện / tắt máy vẫn làm tiếp được">💾 Đã tự lưu {new Date(draft.savedAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>}
+        </div>
+      )}
+      {reopened && stage === reopened.skill && <p className="success" role="status" style={{ marginBottom: 12 }}>Giáo viên đã mở lại phần này. Làm xong bấm “Nộp lại phần {SKILL_TITLES[stage]}” để quay về phần đang làm.</p>}
+
+      {practice && SECTION_STEPS.includes(stage) && (
         <div className="row" style={{ gap: 8, marginBottom: 12, flexWrap: "wrap", justifyContent: "flex-start" }}>
           {activeSteps.map((s, i) => {
             const enabled = SECTION_STEPS.indexOf(s) <= furthestIndex;
@@ -1417,10 +1551,14 @@ export default function TestRunner({ config }) {
         </div>
       )}
 
+      {liveState === "listening" && content.listening && (
+        <ListenBar listen={listen} pinned reviewLeft={reviewUntil ? Math.max(0, Math.ceil((reviewUntil - now) / 1000)) : null} title={content.listening.sections[listen.current]?.title || `Section ${listen.current + 1}`} />
+      )}
+
       {["grammar", "reading", "writing"].includes(stage) && config.timeLimits[stage] && (
         <div className="timer-pin">
-          <span className={`timer-badge ${deadlines[stage] && now >= deadlines[stage] - 60000 ? "low" : ""}`}>
-            ⏱ {deadlines[stage] ? formatClock(deadlines[stage] - now) : `${config.timeLimits[stage]}:00`}
+          <span className={`timer-badge ${deadlines[stage] && clockNow >= deadlines[stage] - 60000 ? "low" : ""}`}>
+            ⏱ {deadlines[stage] ? formatClock(deadlines[stage] - clockNow) : `${config.timeLimits[stage]}:00`}
           </span>
         </div>
       )}
@@ -1457,16 +1595,25 @@ export default function TestRunner({ config }) {
             <ul style={{ paddingLeft: 18, margin: 0, lineHeight: 1.9 }}>
               {activeSteps.includes("grammar") && <li>Ngữ pháp & Từ vựng: {content.grammar.length} câu trắc nghiệm{config.timeLimits.grammar ? ` — ${config.timeLimits.grammar} phút` : ""}</li>}
               {activeSteps.includes("reading") && <li>Reading: {content.reading.sections.length} đoạn văn, {totalSlots(readingFlat)} câu hỏi{config.timeLimits.reading ? ` — ${config.timeLimits.reading} phút` : ""}</li>}
-              {activeSteps.includes("listening") && <li>Listening: {practice ? "nghe không giới hạn, có thể tạm dừng" : `nghe audio (tối đa ${config.listeningPlays} lần/đoạn)`}, {totalSlots(listeningFlat)} câu hỏi</li>}
+              {activeSteps.includes("listening") && <li>Listening: {practice ? "nghe không giới hạn, có thể tạm dừng" : `audio tự phát sau ${LEAD_SEC} giây, nghỉ ${GAP_SEC} giây giữa các phần, không tạm dừng hay tua lại được${listen.maxPlays > 1 ? ` (mỗi phần phát ${listen.maxPlays} lần)` : ""}`}, {totalSlots(listeningFlat)} câu hỏi</li>}
               {activeSteps.includes("writing") && <li>Writing: {content.writing.tasks.length > 1 ? `${content.writing.tasks.length} bài (Task 1, Task 2)` : "1 bài luận"}{config.timeLimits.writing ? ` — ${config.timeLimits.writing} phút` : ""}, sẽ được giáo viên chấm điểm</li>}
             </ul>
           </div>
+          {!practice && activeSteps.length > 1 && (
+            <p style={{ fontSize: 14, margin: "0 0 8px" }}><b>Làm lần lượt từng phần.</b> Nộp phần nào thì phần đó khoá lại, không quay lại được.</p>
+          )}
           {!practice && (
             <p className="muted" style={{ fontSize: 13, margin: "0 0 12px" }}>
               Bài thi sẽ chuyển sang chế độ toàn màn hình. Việc thoát toàn màn hình hoặc chuyển sang trang/ứng dụng khác trong lúc làm bài sẽ được ghi lại cho giáo viên.
             </p>
           )}
-          <button className="btn" disabled={!name.trim() || !classKey || activeSteps.length === 0} onClick={() => { integrity.start(); goStage(activeSteps[0]); }}>Bắt đầu làm bài →</button>
+          <button className="btn" disabled={!name.trim() || !classKey || activeSteps.length === 0} onClick={() => {
+            integrity.start();
+            listen.unlock();
+            attemptRef.current = newAttempt();
+            if (restartNote.current === `${name.trim().toLowerCase()}|${classKey}`) integrity.note("restart");
+            goStage(activeSteps[0]);
+          }}>Bắt đầu làm bài →</button>
         </div>
       )}
 
@@ -1477,7 +1624,7 @@ export default function TestRunner({ config }) {
           <QuestionListBlock questions={content.grammar} answers={gAns} setAnswers={setGAns} locked={expired.grammar} />
           <div className="row" style={{ marginTop: 20 }}>
             <p className="mono muted" style={{ fontSize: 12 }}>{answeredCount(gAns, content.grammar)}/{content.grammar.length} đã trả lời</p>
-            {isLastStep("grammar") ? submitBtn() : <button className="btn" onClick={() => goStage(nextAfter("grammar"))}>Tiếp theo →</button>}
+            {isLastStep("grammar") ? submitBtn("grammar") : nextBtn("grammar")}
           </div>
         </div>
       )}
@@ -1525,17 +1672,32 @@ export default function TestRunner({ config }) {
           </div>
           <div className="row" style={{ marginTop: 20 }}>
             <p className="mono muted" style={{ fontSize: 12 }}>{answeredCount(rAns, readingFlat)}/{totalSlots(readingFlat)} đã trả lời</p>
-            {isLastStep("reading") ? submitBtn() : <button className="btn" onClick={() => goStage(nextAfter("reading"))}>Tiếp theo →</button>}
+            {isLastStep("reading") ? submitBtn("reading") : nextBtn("reading")}
           </div>
         </div>
       )}
 
-      {stage === "listening" && content.listening && (
+      {liveState === "ready" && content.listening && (
+        <div className="card card-strong ready-card">
+          {locked.reading?.auto && <p className="accent">Đã hết giờ Reading — web đã tự nộp phần Reading.</p>}
+          <h2>🎧 Sẵn sàng nghe</h2>
+          <p>Đeo tai nghe, bấm “Thử âm thanh” và chỉnh âm lượng vừa nghe.</p>
+          <button type="button" className="btn-ghost" onClick={playTestSound}>🔔 Thử âm thanh</button>
+          <p>Bấm bắt đầu: đề hiện ra, sau {LEAD_SEC} giây audio tự phát{listen.total > 1 ? `, nghỉ ${GAP_SEC} giây giữa các phần` : ""}. Không tạm dừng hay tua lại được.</p>
+          <button type="button" className="btn" onClick={() => { listen.unlock(); setListenOpen(true); }}>Bắt đầu Listening →</button>
+          {Object.keys(locked).length > 0 && partSaved && (
+            <p className={partSaved === "waiting" ? "accent" : "muted"} style={{ fontSize: 13 }} role="status">
+              {partSaved === "saved" ? "✓ Phần đã nộp đã lưu lên hệ thống." : partSaved === "waiting" ? "⚠ Đang mất mạng — phần đã nộp vẫn giữ trên máy, web tự gửi lại khi có mạng." : "Đang lưu phần đã nộp…"}
+            </p>
+          )}
+        </div>
+      )}
+
+      {stage === "listening" && (practice || listenOpen) && content.listening && (
         <div>
           <div className="row"><p className="serif" style={{ fontSize: 22, marginBottom: 16 }}>Listening</p><BrandBar size="small" /></div>
           {content.listening.sections.map((sec, si) => {
             const priorCount = content.listening.sections.slice(0, si).reduce((n, s) => n + s.questions.reduce((m, q) => m + questionWeight(q), 0), 0);
-            const count = playCounts[si] || 0;
             return (
               <div key={si}>
                 {sec.title && <p className="mono muted" style={{ fontSize: 12, marginTop: si > 0 ? 28 : 0, marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.05em" }}>{sec.title}</p>}
@@ -1543,16 +1705,8 @@ export default function TestRunner({ config }) {
                 {practice ? (
                   <div className="card"><PracticeAudioPlayer src={sec.audioUrl} script={sec.script} /></div>
                 ) : (
-                  // Exam mode: once started, a recording plays through — there is
-                  // deliberately no stop button, as in the real test.
-                  <div className="card row">
-                    <div className="row" style={{ gap: 10, justifyContent: "flex-start" }}>
-                      <button className="btn-ghost" disabled={count >= config.listeningPlays || speakingIdx === si} onClick={() => playListening(si, sec)}>
-                        {speakingIdx === si ? "▶ Đang phát…" : "▶ Phát audio"}
-                      </button>
-                    </div>
-                    <p className="mono muted" style={{ fontSize: 12 }}>Đã phát: {count}/{config.listeningPlays} lần</p>
-                  </div>
+                  // Exam mode: no controls at all, only where the recording is.
+                  LISTEN_STATE[listen.sectionState(si)] && <p className={`listen-state ${listen.sectionState(si)}`}>{LISTEN_STATE[listen.sectionState(si)]}</p>
                 )}
                 <HighlightZone zoneKey={`l${si}q`} label={`Listening · ${sec.title || `Part ${si + 1}`} — câu hỏi`} onReport={reportHl}>
                   <QuestionListBlock questions={sec.questions} answers={lAns} setAnswers={setLAns} startIndex={priorCount} />
@@ -1562,7 +1716,7 @@ export default function TestRunner({ config }) {
           })}
           <div className="row" style={{ marginTop: 20 }}>
             <p className="mono muted" style={{ fontSize: 12 }}>{answeredCount(lAns, listeningFlat)}/{totalSlots(listeningFlat)} đã trả lời</p>
-            {isLastStep("listening") ? submitBtn(stopSpeaking) : <button className="btn" onClick={() => { stopSpeaking(); goStage(nextAfter("listening")); }}>Tiếp theo →</button>}
+            {isLastStep("listening") ? submitBtn("listening") : nextBtn("listening")}
           </div>
         </div>
       )}
@@ -1629,7 +1783,7 @@ export default function TestRunner({ config }) {
           </div>
           <div className="row" style={{ marginTop: 20 }}>
             <p className="mono muted" style={{ fontSize: 12 }}>{writingWordCount} từ tổng cộng</p>
-            <button className="btn" disabled={submitting} onClick={submit}>
+            <button className="btn" disabled={submitting} onClick={() => (practice ? submit() : askPart("writing"))}>
               {submitting ? "Đang nộp bài…" : "Nộp bài →"}
             </button>
           </div>
@@ -1645,7 +1799,7 @@ export default function TestRunner({ config }) {
         <div className="card card-strong" style={{ textAlign: "center", padding: 40 }}>
           <BrandBar size="large" style={{ justifyContent: "center", marginBottom: 20 }} />
           <p className="serif" style={{ fontSize: 22, margin: "8px 0" }}>Cảm ơn {name || "bạn"} đã hoàn thành bài test!</p>
-          <p className="muted" style={{ fontSize: 14 }}>Bài làm của bạn đã được ghi nhận.</p>
+          <p className="muted" style={{ fontSize: 14 }}>{collected ? "Giáo viên đã thu bài. " : ""}Bài làm của bạn đã được ghi nhận.</p>
         </div>
       )}
 

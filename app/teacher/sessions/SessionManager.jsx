@@ -69,7 +69,7 @@ export default function SessionManager({ initialSessions, banks, initialCategory
           skills: chosenSkills,
           timeLimits: times,
           listeningPlays,
-          pauseWarnMin: isAptisBank(contentBankId) ? pauseWarnMin : null,
+          pauseWarnMin,
           mode,
           className: className.trim() || null,
           survey,
@@ -291,11 +291,12 @@ export default function SessionManager({ initialSessions, banks, initialCategory
               onChange={(e) => setListeningPlays(e.target.value)}
               style={{ width: 90 }}
             />
+            {!isAptisBank(contentBankId) && <p className="muted" style={{ fontSize: 12, margin: "4px 0 0", maxWidth: 260 }}>IELTS: audio tự phát sau 5 giây, nghỉ 30 giây giữa các phần. Thi thật = 1 lần.</p>}
           </div>
         </div>
-        {isAptisBank(contentBankId) && (skills.reading || skills.writing) && (
+        {(skills.reading || skills.writing) && (
           <div style={{ marginTop: 14 }}>
-            <p className="mono muted" style={{ fontSize: 11, marginBottom: 4 }}>Tạm dừng (Aptis) — báo GV khi một học viên bị dừng quá (phút)</p>
+            <p className="mono muted" style={{ fontSize: 11, marginBottom: 4 }}>Tạm dừng — báo GV khi một học viên bị dừng quá (phút)</p>
             <input type="number" min={1} max={600} value={pauseWarnMin} placeholder="không báo" onChange={(e) => setPauseWarnMin(e.target.value)} style={{ width: 90 }} />
             <p className="muted" style={{ fontSize: 12, margin: "4px 0 0" }}>GV được giao link bấm ⏸ ở “Đang làm” để dừng bài Reading / Writing của từng em (vd gọi đi thi Speaking). Không giới hạn thời gian dừng; quá số phút này GV thấy cảnh báo. Để trống = không cảnh báo.</p>
           </div>
