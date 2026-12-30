@@ -16,6 +16,10 @@ export const viewport = { themeColor: "#1f2a5c" };
 const themeInitScript = `
 (function () {
   try {
+    var ua = navigator.userAgent || '';
+    if (/iPad|iPhone|iPod|Android/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) document.documentElement.setAttribute('data-touch', '1');
+  } catch (e) {}
+  try {
     var savedTheme = localStorage.getItem('theme');
     var theme = savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'dark';
     document.documentElement.setAttribute('data-theme', theme);

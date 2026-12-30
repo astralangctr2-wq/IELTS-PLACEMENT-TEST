@@ -12,6 +12,7 @@ import PracticeReview from "./PracticeReview";
 import SurveyForm from "./SurveyForm";
 import { useExamIntegrity } from "./ExamIntegrity";
 import { useLiveControl, usePartSave, playTestSound } from "./usePartFlow";
+import { useTouchDevice, isTouchDevice } from "./touchDevice";
 import { useAutoListening, LEAD_SEC, GAP_SEC } from "./useAutoListening";
 import { normalizeClassName } from "@/lib/classNames";
 
@@ -176,6 +177,28 @@ function HighlightZone({ children, zoneKey, label, onReport }) {
 
     const onScroll = () => hideToolbar();
 
+    // Tablets have no mouseup after selecting text with a finger: follow
+    // the selection itself, once it has been still for a moment. The
+    // toolbar goes below the text (iPad's own menu sits above).
+    if (isTouchDevice()) {
+      let t = null;
+      const read = () => {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed || !sel.rangeCount) { hideToolbar(); return; }
+        const range = sel.getRangeAt(0);
+        const box = range.commonAncestorContainer;
+        const rect = range.getBoundingClientRect();
+        if (!el.contains(box) || (rect.width === 0 && rect.height === 0)) { hideToolbar(); return; }
+        pendingRangeRef.current = range.cloneRange();
+        const x = Math.min(Math.max(rect.left + rect.width / 2, 110), window.innerWidth - 110);
+        const low = rect.bottom + 90 > window.innerHeight;
+        setToolbarPos({ x, y: low ? Math.max(80, rect.top - 56) : rect.bottom + 22, below: !low });
+      };
+      const onSelect = () => { clearTimeout(t); t = setTimeout(read, 400); };
+      document.addEventListener("selectionchange", onSelect);
+      return () => { clearTimeout(t); document.removeEventListener("selectionchange", onSelect); };
+    }
+
     el.addEventListener("mouseup", onMouseUp);
     document.addEventListener("mousedown", onMouseDown);
     window.addEventListener("scroll", onScroll, true);
@@ -253,6 +276,7 @@ function HighlightZone({ children, zoneKey, label, onReport }) {
     try {
       const sel = window.getSelection();
       sel.removeAllRanges();
+      if (isTouchDevice()) { setToolbarPos(null); pendingRangeRef.current = null; return; }
       const newRange = document.createRange();
       newRange.selectNodeContents(mark);
       sel.addRange(newRange);
@@ -285,6 +309,7 @@ function HighlightZone({ children, zoneKey, label, onReport }) {
           <div
             className={`highlight-toolbar${toolbarPos.below ? " below" : ""}`}
             style={{ left: toolbarPos.x, top: toolbarPos.y }}
+            onPointerDown={(e) => e.preventDefault()}
           >
             <button type="button" className="hl-apply" onClick={applyHighlight}>🖍 Tô đậm</button>
             <button type="button" className="hl-remove" onClick={removeHighlight}>✖ Bỏ tô đậm</button>
@@ -557,6 +582,7 @@ export function matchingMode(q) {
 // back. Options that may be used once (headings, sentence endings) leave
 // the box when placed; names that may repeat stay in the box.
 const MatchingDrag = memo(function MatchingDrag({ q, startIndex, selected, setAll, locked }) {
+  const touch = useTouchDevice(); // finger: tap to pick, tap to place (dragging would fight with scrolling)
   const [picked, setPicked] = useState(null); // { opt, from }
   const [over, setOver] = useState(null);
   const reuse = q.reuse ?? (q.options.length < q.items.length || /more than once/i.test(q.q || ""));
@@ -577,7 +603,7 @@ const MatchingDrag = memo(function MatchingDrag({ q, startIndex, selected, setAl
   });
   const clear = (slot) => write((next) => { next[slot] = null; });
 
-  const dragProps = (opt, from = null) => locked ? {} : {
+  const dragProps = (opt, from = null) => locked || touch ? {} : {
     draggable: true,
     onDragStart: (e) => { e.dataTransfer.setData("text/plain", JSON.stringify({ opt, from })); e.dataTransfer.effectAllowed = "move"; },
   };
@@ -609,7 +635,7 @@ const MatchingDrag = memo(function MatchingDrag({ q, startIndex, selected, setAl
           </span>
         ))}
       </div>
-      <p className="muted" style={{ fontSize: 12, margin: 0 }}>Kéo một lựa chọn vào ô trống (hoặc bấm chọn rồi bấm vào ô). Bấm vào ô đã điền để gỡ ra.</p>
+      <p className="muted" style={{ fontSize: 12, margin: 0 }}>{touch ? "Chạm vào một lựa chọn, rồi chạm vào ô trống. Chạm vào ô đã điền để gỡ ra." : "Kéo một lựa chọn vào ô trống (hoặc bấm chọn rồi bấm vào ô). Bấm vào ô đã điền để gỡ ra."}</p>
       <div className="stack" style={{ gap: 10 }}>
         {q.items.map((item, ii) => {
           const val = selected[ii];
@@ -636,7 +662,7 @@ const MatchingDrag = memo(function MatchingDrag({ q, startIndex, selected, setAl
                 {filled ? (
                   <span className="dd-chip in-slot" {...dragProps(val, ii)}>{q.options[val]}</span>
                 ) : (
-                  <span className="dd-placeholder">{picked ? "Bấm để đặt vào đây" : "Kéo thả vào đây"}</span>
+                  <span className="dd-placeholder">{picked ? "Bấm để đặt vào đây" : touch ? "Chạm để điền" : "Kéo thả vào đây"}</span>
                 )}
               </span>
             </div>
@@ -1189,6 +1215,7 @@ export default function TestRunner({ config }) {
   // in sync) and persists across pages.
   const { fontSize } = useFontSize();
   const screenZoom = useScreenZoom(fontSize);
+  const touch = useTouchDevice();
 
   // Draggable divider ratio for the Reading split-screen (percentage
   // width of the passage column), shared across all sections on the page.
@@ -1197,17 +1224,22 @@ export default function TestRunner({ config }) {
   const draggingRef = useRef(false);
 
   useEffect(() => {
+    let frame = 0; // at most one redraw per screen refresh
     const move = (clientX) => {
       if (!draggingRef.current || !splitRef.current) return;
-      const rect = splitRef.current.getBoundingClientRect();
-      const pct = ((clientX - rect.left) / rect.width) * 100;
-      setSplitRatio(Math.min(75, Math.max(25, pct)));
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!splitRef.current) return;
+        const rect = splitRef.current.getBoundingClientRect();
+        const pct = ((clientX - rect.left) / rect.width) * 100;
+        setSplitRatio(Math.min(75, Math.max(25, pct)));
+      });
     };
     const onMouseMove = (e) => move(e.clientX);
     const onTouchMove = (e) => { if (e.touches[0]) move(e.touches[0].clientX); };
     const onEnd = () => { draggingRef.current = false; document.body.style.cursor = ""; };
     window.addEventListener("mousemove", onMouseMove);
-    window.addEventListener("touchmove", onTouchMove);
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
     window.addEventListener("mouseup", onEnd);
     window.addEventListener("touchend", onEnd);
     return () => {
@@ -1468,7 +1500,7 @@ export default function TestRunner({ config }) {
     : <button className="btn" onClick={() => askPart(skill)}>{reopened?.skill === skill ? `Nộp lại phần ${SKILL_TITLES[skill]} →` : `Nộp phần ${SKILL_TITLES[skill]} →`}</button>;
 
   return (
-    <div className={`${["reading", "writing"].includes(stage) ? "wrap-reading" : "wrap"} ${pauseSince !== null && SECTION_STEPS.includes(stage) ? "runner-paused" : ""}`} style={screenZoom.style} spellCheck={false}>
+    <div className={`${["reading", "writing"].includes(stage) ? "wrap-reading" : "wrap"} ${pauseSince !== null && SECTION_STEPS.includes(stage) ? "runner-paused" : ""} test-runner notranslate`} translate="no" style={screenZoom.style} spellCheck={false}>
       {integrity.overlay}
       {confirmPart && confirmPart === stage && (
         <div className="integrity-modal" role="dialog" aria-modal="true">
@@ -1528,6 +1560,7 @@ export default function TestRunner({ config }) {
             : draft.savedAt && <span className="autosave-note" title="Bài làm được lưu tự động — mất điện / tắt máy vẫn làm tiếp được">💾 Đã tự lưu {new Date(draft.savedAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>}
         </div>
       )}
+      {["reading", "writing"].includes(stage) && <p className="rotate-hint">↻ Xoay ngang máy để xem đề và phần trả lời cạnh nhau.</p>}
       {reopened && stage === reopened.skill && <p className="success" role="status" style={{ marginBottom: 12 }}>Giáo viên đã mở lại phần này. Làm xong bấm “Nộp lại phần {SKILL_TITLES[stage]}” để quay về phần đang làm.</p>}
 
       {practice && SECTION_STEPS.includes(stage) && (
@@ -1604,7 +1637,7 @@ export default function TestRunner({ config }) {
           )}
           {!practice && (
             <p className="muted" style={{ fontSize: 13, margin: "0 0 12px" }}>
-              Bài thi sẽ chuyển sang chế độ toàn màn hình. Việc thoát toàn màn hình hoặc chuyển sang trang/ứng dụng khác trong lúc làm bài sẽ được ghi lại cho giáo viên.
+              {touch ? "Việc chuyển" : "Bài thi sẽ chuyển sang chế độ toàn màn hình. Việc thoát toàn màn hình hoặc chuyển"} sang trang/ứng dụng khác trong lúc làm bài sẽ được ghi lại cho giáo viên.
             </p>
           )}
           <button className="btn" disabled={!name.trim() || !classKey || activeSteps.length === 0} onClick={() => {

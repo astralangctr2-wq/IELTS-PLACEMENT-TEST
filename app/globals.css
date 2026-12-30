@@ -1842,3 +1842,22 @@ body:has([data-shell]) .top-controls { display: none; }
 .live-part.on { color: var(--ink); border-color: var(--primary); }
 .live-part.done { color: var(--success); }
 .live-ask { padding: 8px 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--primary); }
+
+/* Tablets and phones (html[data-touch], set in app/layout.jsx) */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.rotate-hint { display: none; }
+/* the starry background is repainted on every scroll step on iPad */
+[data-touch] body, [data-touch][data-theme="light"] body { background-image: none; background-attachment: scroll; transition: none; }
+/* Safari zooms the whole page in when a field under 16px gets the focus */
+[data-touch] .test-runner input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), [data-touch] .test-runner textarea, [data-touch] .test-runner select { font-size: var(--field-font, 16px) !important; }
+[data-touch] .test-runner .btn, [data-touch] .test-runner .btn-ghost, [data-touch] .test-runner .option, [data-touch] .test-runner .dd-chip, [data-touch] .test-runner .dd-slot, [data-touch] .test-runner .aptis-card { touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: none; }
+[data-touch] .test-runner .dd-chip, [data-touch] .test-runner .dd-slot, [data-touch] .test-runner .aptis-card, [data-touch] .test-runner .split-handle { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+[data-touch] .test-runner .dd-chip { padding: 10px 14px; }
+[data-touch] .reading-passage-pane { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+[data-touch] .timer-badge.low { animation: none; }
+/* only the round grip moves the divider: a finger scrolling down the middle must not */
+[data-touch] .split-handle { pointer-events: none; }
+[data-touch] .split-handle-grip { pointer-events: auto; touch-action: none; width: 40px; height: 40px; flex: none; }
+@media (orientation: portrait) and (max-width: 860px) {
+  [data-touch] .rotate-hint { display: block; margin: 0 0 12px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--primary); font-size: 14px; }
+}

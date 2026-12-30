@@ -1,3 +1,25 @@
+CẬP NHẬT 30/12/2026 (bản gộp 9) — Làm bài trên iPad · (+ toàn bộ bản gộp 8)
+
+Bản này GỘP mọi gói trước. Chỉ cần chép gói này.
+
+CÁCH CÀI
+1. Giải nén, chép thư mục app và lib đè lên thư mục web (chọn "Replace").
+2. GitHub Desktop: Commit → Push. Deploy NGOÀI GIỜ THI.
+3. Trên iPad: đóng hẳn tab cũ, mở lại link thi.
+Không cần sửa database. Máy tính: không đổi. Áp dụng cho cả IELTS và Aptis.
+
+ĐÃ SỬA TRÊN iPad / máy tính bảng / điện thoại
+- Không dùng toàn màn hình (Safari iPad tự thoát khi vuốt xuống → web che bài
+  và báo lỗi). Vẫn ghi lại khi học viên rời trang / chuyển ứng dụng.
+- Chạm vào ô trả lời không còn phóng to trang.
+- Cuộn trang không còn tính lại chiều cao; bỏ nền sao; giảm số lần vẽ lại.
+- Thanh chia đôi màn hình chỉ kéo được ở nút tròn.
+- Câu kéo thả: chạm lựa chọn rồi chạm ô. Tô đậm: bôi chữ rồi bấm nút.
+- Giữ màn hình sáng khi làm bài. Cầm dọc: nhắc xoay ngang.
+File mới: app/test/touchDevice.js, app/test/error.jsx
+
+==================== NỘI DUNG BẢN GỘP 8 (vẫn có trong gói này) ====================
+
 CẬP NHẬT 29/12/2026 (bản gộp 8) — Nộp từng phần · Điều khiển ở "Đang làm" (IELTS / Fly Up) · (+ toàn bộ bản gộp 7)
 
 Bản này GỘP mọi gói trước. Chỉ cần chép gói này.

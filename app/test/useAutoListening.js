@@ -147,7 +147,10 @@ export function useAutoListening({ sections, plays = 1, enabled }) {
         else if (Date.now() - progress.current.when > STUCK_MS) { progress.current.when = Date.now(); api.current.failed(); }
         else if (progress.current.t > 1) retries.current = 0;
       }
-      tick((n) => n + 1);
+      // Redraw only when something on screen (whole second) or the autosave
+      // position (5 s) changes — not 4 times a second: too heavy for tablets.
+      const x = stRef.current;
+      tick(x.phase === "play" ? `p${Math.floor(position() / 5)}` : `c${Math.ceil((x.until - Date.now()) / 1000)}`);
     }, 250);
     return () => clearInterval(t);
   }, [running]);

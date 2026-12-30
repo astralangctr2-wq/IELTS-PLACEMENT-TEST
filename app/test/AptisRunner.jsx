@@ -19,6 +19,7 @@
 //     paragraph (Reading Part 4); sentence ordering (Reading Part 2) is
 //     drag-and-drop, with tap-to-place as a fallback for touch screens.
 
+import { useTouchDevice } from "./touchDevice";
 import { useScreenZoom } from "./useScreenZoom";
 import { useDraft, readLocalDraft, fetchServerDraft, rebaseDeadlines, DraftPrompt } from "./useDraft";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
@@ -280,6 +281,7 @@ function ReorderQuestion({ q, value, onChange }) {
   const slots = Array.isArray(value) && value.length === n ? value : Array(n).fill(null);
   const placed = new Set(slots.filter(isFilled));
   const pool = q.opts.map((_, i) => i).filter((i) => !placed.has(i));
+  const touch = useTouchDevice();
   const [picked, setPicked] = useState(null);
   const [over, setOver] = useState(null); // slot index or "pool"
 
@@ -296,7 +298,7 @@ function ReorderQuestion({ q, value, onChange }) {
     onChange(slots.map((v) => (v === opt ? null : v)));
     setPicked(null);
   };
-  const dragProps = (opt) => ({
+  const dragProps = (opt) => touch ? {} : ({
     draggable: true,
     onDragStart: (e) => { e.dataTransfer.setData("text/plain", String(opt)); e.dataTransfer.effectAllowed = "move"; setPicked(null); },
     onDragEnd: () => setOver(null),
@@ -441,6 +443,7 @@ function WritingPage({ task, ti, answers, setAnswer, onPaste }) {
 export default function AptisRunner({ config }) {
   const { fontSize } = useFontSize();
   const screenZoom = useScreenZoom(fontSize);
+  const touchDev = useTouchDevice();
   const zoom = screenZoom.zoom;
 
   const [content, setContent] = useState(null);
@@ -787,7 +790,7 @@ export default function AptisRunner({ config }) {
           </div>
           {!practice && (
             <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-              Bài thi sẽ chuyển sang chế độ toàn màn hình. Việc thoát toàn màn hình hoặc chuyển sang trang/ứng dụng khác trong lúc làm bài sẽ được ghi lại cho giáo viên.
+              {touchDev ? "Việc chuyển" : "Bài thi sẽ chuyển sang chế độ toàn màn hình. Việc thoát toàn màn hình hoặc chuyển"} sang trang/ứng dụng khác trong lúc làm bài sẽ được ghi lại cho giáo viên.
             </p>
           )}
           <button className="btn" disabled={!studentName.trim() || !classKey || pages.length === 0} onClick={() => { integrity.start(); setPageIdx(0); setStage("test"); }}>
@@ -836,7 +839,7 @@ export default function AptisRunner({ config }) {
 
   if (pauseSince !== null) {
     return (
-      <div className="aptis-shell" style={screenZoom.style}>
+      <div className="aptis-shell test-runner notranslate" translate="no" style={screenZoom.style}>
         <div className="pause-screen" role="alertdialog" aria-modal="true" aria-live="polite">
           <div className="pause-card">
             {serverPaused ? (
@@ -861,7 +864,7 @@ export default function AptisRunner({ config }) {
   }
 
   return (
-    <div className="aptis-shell" style={screenZoom.style} spellCheck={false}>
+    <div className="aptis-shell test-runner notranslate" translate="no" style={screenZoom.style} spellCheck={false}>
       {integrity.overlay}
       {confirmBox && (
         <div className="integrity-modal" role="dialog" aria-modal="true">

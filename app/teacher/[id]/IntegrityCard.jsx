@@ -48,7 +48,7 @@ export default function IntegrityCard({ integrity }) {
       )}
       <p style={{ margin: "10px 0 0" }}>{s.incidents === 0 && !s.pasteBlocked ? "Không ghi nhận lần nào rời bài hay thử dán." : integrityText(s) + "."}</p>
       {s.fullscreenSupported && <p className="muted" style={{ fontSize: 12, margin: "6px 0 0" }}>{s.keyboardLock ? "Trình duyệt có khoá phím (Esc, F11, Alt+Tab bị chặn khi toàn màn hình)." : "Trình duyệt không khoá được phím (không phải Chrome/Edge máy tính) — chỉ ghi nhận việc thoát."}{s.pasteInternal ? ` Dán nội dung tự chép trong bài: ${s.pasteInternal} lần (được phép).` : ""}</p>}
-      {!s.fullscreenSupported && <p className="muted" style={{ fontSize: 12, margin: "6px 0 0" }}>Thiết bị không hỗ trợ toàn màn hình (thường là iPhone) — chỉ ghi được việc rời trang.</p>}
+      {!s.fullscreenSupported && <p className="muted" style={{ fontSize: 12, margin: "6px 0 0" }}>{s.touch ? "Làm trên iPad / máy tính bảng / điện thoại — không khoá toàn màn hình, chỉ ghi việc rời trang hoặc chuyển ứng dụng." : "Thiết bị không hỗ trợ toàn màn hình — chỉ ghi được việc rời trang."}</p>}
       {integrity.events?.length > 0 && (
         <details style={{ marginTop: 10 }}>
           <summary className="mono" style={{ fontSize: 12, cursor: "pointer" }}>Dòng thời gian ({integrity.events.length} sự kiện)</summary>

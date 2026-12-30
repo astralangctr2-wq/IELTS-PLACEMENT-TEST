@@ -12,6 +12,9 @@
 //   - Leaving fullscreen or the page (switching tab / app, minimising,
 //     phone screen off) is recorded. From the 3rd time a red warning tells
 //     the student the teacher will see it. Nothing is auto-submitted.
+//   - iPad / phone / Android tablet: NO fullscreen. Safari on iPad leaves
+//     fullscreen by itself on any downward swipe, so scrolling the test
+//     threw students out. There only leaving the page / app is recorded.
 //   - Closing / reloading the tab asks for confirmation first.
 //   - Writing: copy / cut / paste work for text copied INSIDE the test
 //     (moving sentences around, quoting the task). Pasting text from
@@ -20,13 +23,14 @@
 // The log is sent with the submission and shown to the teacher only.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isTouchDevice, useKeepAwake } from "./touchDevice";
 
 const WARN_FROM = 3;
 const MAX_EVENTS = 150;
 const MAX_CLIPS = 60;
 
 const fsElement = () => (typeof document === "undefined" ? null : document.fullscreenElement || document.webkitFullscreenElement || null);
-const fsSupported = () => typeof document !== "undefined" && !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
+const fsSupported = () => typeof document !== "undefined" && !isTouchDevice() && !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
 const normClip = (t) => (t || "").replace(/\r\n?/g, "\n").replace(/[ \t ]+/g, " ").trim();
 
 function lockKeys() {
@@ -40,6 +44,7 @@ function unlockKeys() {
 }
 
 function requestFs() {
+  if (!fsSupported()) return;
   const el = document.documentElement;
   try {
     const p = el.requestFullscreen ? el.requestFullscreen({ navigationUI: "hide" }) : el.webkitRequestFullscreen?.();
@@ -67,6 +72,7 @@ export function useExamIntegrity({ enabled, active, section }) {
   const wasFs = useRef(false);
   const fsWorked = useRef(false); // fullscreen took effect at least once
   const clips = useRef([]); // texts copied / cut / dragged inside the test
+  useKeepAwake(Boolean(enabled && active));
   const [incidents, setIncidents] = useState(0);
   const [outOfFs, setOutOfFs] = useState(false);
   const [blocking, setBlocking] = useState(false);
@@ -97,6 +103,7 @@ export function useExamIntegrity({ enabled, active, section }) {
     if (!enabled) return;
     log.current.startedAt = log.current.startedAt || Date.now();
     log.current.fullscreenSupported = fsSupported();
+    log.current.touch = isTouchDevice();
     log.current.keyboardLock = typeof navigator !== "undefined" && !!navigator.keyboard?.lock;
     if (log.current.fullscreenSupported) requestFs();
   }, [enabled]);
@@ -225,7 +232,7 @@ export function useExamIntegrity({ enabled, active, section }) {
   const snapshot = useCallback(() => (enabled && log.current.startedAt ? { ...log.current, events: log.current.events.slice(0, MAX_EVENTS) } : null), [enabled]);
   const restore = useCallback((saved) => {
     if (!enabled || !saved || typeof saved !== "object") return;
-    log.current = { ...log.current, ...saved, events: Array.isArray(saved.events) ? saved.events.slice(0, MAX_EVENTS) : [] };
+    log.current = { ...log.current, ...saved, events: Array.isArray(saved.events) ? saved.events.slice(0, MAX_EVENTS) : [], fullscreenSupported: fsSupported(), touch: isTouchDevice() };
     push("resume");
     setIncidents(log.current.incidents || 0);
   }, [enabled]);
@@ -252,7 +259,7 @@ export function useExamIntegrity({ enabled, active, section }) {
         <div className="integrity-modal" role="alertdialog" aria-modal="true">
           <div className="integrity-modal-card">
             <p className="integrity-modal-title">⚠ Bạn đã rời khỏi bài thi {incidents} lần</p>
-            <p>Mỗi lần thoát toàn màn hình hoặc chuyển sang trang/ứng dụng khác đều được ghi lại. <b>Giáo viên sẽ thấy điều này</b> khi chấm bài.</p>
+            <p>Mỗi lần {log.current.touch ? "" : "thoát toàn màn hình hoặc "}chuyển sang trang/ứng dụng khác đều được ghi lại. <b>Giáo viên sẽ thấy điều này</b> khi chấm bài.</p>
             <button type="button" className="btn" onClick={reenter}>Tôi hiểu — quay lại bài thi</button>
           </div>
         </div>
